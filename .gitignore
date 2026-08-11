@@ -1,0 +1,42 @@
+# Generated build trees and binaries
+/build/
+/build-*/
+/bin/
+/out/
+/dist/
+/cmake-build-*/
+CMakeFiles/
+CMakeCache.txt
+cmake_install.cmake
+CTestTestfile.cmake
+
+# Compiler, linker, debugger and IDE state
+*.obj
+*.o
+*.pch
+*.pdb
+*.ilk
+*.exp
+*.lib
+*.exe
+*.dll
+*.user
+*.suo
+*.tlog
+*.log
+/.vs/
+/.vscode/
+/.idea/
+
+# Local tool state and environment files. Keep repository metadata files such as
+# .gitignore and .gitattributes visible to version control.
+/.agents/
+/.codex/
+/tmp/
+.env
+.env.*
+*.local
+*.tmp
+
+# Local assets
+/assets/brickadia/

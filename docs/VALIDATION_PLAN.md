@@ -1,13 +1,16 @@
 # Validation and evaluation plan
 
-## 1. Purpose
+## 1. Purpose and status
 
-This plan turns the project requirements and research questions into reproducible
-tests and experiments. It consolidates the acceptance criteria in
-`docs/methodology/REQUIREMENTS_AND_RISKS.md` and the measurement rules in
-`docs/BENCHMARK_PROTOCOL.md`. It is prospective: a row marked “implemented” means
-that a check or harness exists, not that a final submission result has already
-been collected.
+This document maps the project requirements and research questions to automated
+checks, formal experiments, retained artifacts and explicit acceptance criteria.
+It consolidates `docs/methodology/REQUIREMENTS_AND_RISKS.md` and
+`docs/BENCHMARK_PROTOCOL.md`.
+
+The accepted final evidence package is `results/formal_20260811_r2`, bound to Git
+revision `e8f27b5e250083988700985d7c61493869bcc9f1`. The earlier r1 directory is a
+superseded pilot retained only as an audit trail; its timings must not be combined
+with r2.
 
 The plan supports four research questions:
 
@@ -15,360 +18,255 @@ The plan supports four research questions:
   repeatability;
 - **RQ2 — numerical relationship:** bounded CPU/GPU agreement under matched
   semantics;
-- **RQ3 — performance:** scaling of simulation-only and end-to-end time on a
-  declared system; and
-- **RQ4 — design trade-off:** the cost of deterministic ordering and the semantic
-  changes needed for future GPU parallelism.
+- **RQ3 — performance:** interactive CPU workload scaling and matched CPU/GPU
+  timing on a declared machine; and
+- **RQ4 — design trade-off:** the measured cost of global deterministic ordering
+  and the semantic changes required for future GPU parallelism.
 
 ## 2. Evidence rules
 
-1. Freeze the source revision and environment before a formal run. If usable
-   historical Git evidence is unavailable, create a real prospective baseline;
-   never invent earlier commits.
-2. Predeclare configurations, metrics, tolerances and exclusions before inspecting
+1. Bind every formal run to its source, binaries, shader, commands and environment.
+2. Predeclare configurations, metrics, tolerances and exclusions before examining
    the desired result.
-3. Preserve raw output. Summaries and figures are derived artifacts and must name
-   their source files.
-4. A Debug smoke check establishes diagnostic cleanliness; performance claims use
-   Release with renderer validation disabled.
-5. A CTest benchmark smoke establishes that the executable and CSV path work. It
-   is not a performance measurement.
-6. The paired CPU/GPU benchmark is the only valid source of CPU/GPU speed ratios,
-   because its two backends consume the same pre-generated work stream and state
-   transition. Do not divide timings from the standalone interactive CPU benchmark
-   by timings from the paired GPU benchmark.
-7. A passing selected case does not prove correctness over every parameter,
-   terrain, driver or resolution. Report the tested domain.
-8. Screenshots demonstrate presentation and non-inert output; they do not prove
-   numerical correctness or physical realism.
-9. Record failed and excluded runs with reasons. Do not silently remove inconvenient
-   data.
+3. Preserve raw output. Summaries and figures are derived artifacts and identify
+   their inputs and analysis code.
+4. Use Debug with validation for diagnostic cleanliness; use Release with
+   validation disabled for timing.
+5. Treat CTest benchmark cases as execution/verification smokes, not performance
+   measurements.
+6. Calculate CPU/GPU ratios only inside the matched benchmark. The interactive CPU
+   simulator uses a different workload contract.
+7. Report the tested domain. A passing matrix is not proof for every parameter,
+   terrain, compiler, driver or device.
+8. Treat screenshots as presentation evidence, not numerical or physical
+   validation.
+9. Retain negative and failed results with explanations. Never silently remove an
+   inconvenient configuration.
 
-## 3. Current retained evidence snapshot
+## 3. Final retained evidence snapshot
 
-The formal package `results/formal_20260811_r1` now retains the following evidence:
-
-| Test | Role | What it establishes | What it does not establish |
+| Evidence | Retained result | What it establishes | Boundary |
 |---|---|---|---|
-| `terrain_erosion_tests` | CPU unit/invariant suite | Retained Debug and Release logs pass; selected input, mathematical, lifecycle, timing-partition, repeatability, mass and finite-state cases pass. | Full parameter/seed/resolution coverage or physical validity. |
-| `erosion_cpu_benchmark_smoke` | CPU harness smoke | Retained Debug and Release logs pass; the executable completes a small deterministic workload and writes CSV. | Representative performance by itself; the separate 30-row Release matrix supplies performance evidence. |
-| `erosion_gpu_benchmark_verify` | Headless Vulkan integration | Retained Debug and Release logs pass; the selected check dispatches genuine compute, produces non-inert readback/timestamp and satisfies lifecycle/numerical/mass bounds. | GPU acceleration, droplet-level parallelism, all-device portability or a compute validation-layer log. |
-| Formal interactive CPU matrix | Release performance/correctness evidence | Three combined workloads, two warm-ups and ten measured repetitions each produce 30 immutable rows, CPU summaries and a scaling figure. | Isolated resolution complexity, multiple seeds or power/thermal controls. |
-| Formal paired CPU/GPU matrix | Release numerical/performance evidence | Seven configurations, two warm-ups and ten measured repetitions each produce 70 rows; all pass `--verify`; summaries and figures are retained. | More than one work-stream seed, varied model parameters, optimized parallel GPU execution or cross-device generalization. |
-| Renderer validation smoke | Interactive Vulkan diagnostic check | The first log exposed presentation-semaphore reuse; after repair, a 240-frame Debug run exits 0 with zero validation-error matches. | A validation-layer log for the separate headless compute executable, resize/minimize coverage and a clean installed-tree log. |
+| CPU unit/invariant suite | Debug and Release pass | Analytic sampling, deterministic procedural terrain, P2/P5 input, parameter validation, fixed-tick partitioning, reset, dynamic cap, minimum terrain, outflow, finite/non-negative state and mass accounting pass selected cases. | Not exhaustive over every legal parameter combination. |
+| Debug CTest | 4/4 | CPU unit, CPU harness, paired GPU verification and explicit compute validation all pass. | Diagnostic build; not timing evidence. |
+| Release CTest | 3/3 | CPU unit, CPU harness and paired GPU verification pass in the timing configuration. | Smoke workloads; not the formal timing matrix. |
+| Compute validation | 0 errors, 0 warnings; verification passed | Headless Vulkan compute executes with the Khronos validation layer and passes numerical/readback/hash gates. | One Debug smoke configuration. |
+| Interactive CPU scaling | 3 configurations, 30 rows | Combined workload timings, throughput, finite output, mass error and stable terrain hashes. | Terrain size, spawn rate and cap change together. |
+| CPU sensitivity | 11 configurations, 110 rows | One-factor responses for capacity, erosion, deposition, evaporation and radius; stable hash per case. | One synthetic terrain; no interactions or calibration. |
+| Paired CPU/GPU matrix | 9 configurations, 90 rows | Complete 40-column parameter schema, valid timestamps, numerical/mass/lifecycle gates and stable per-backend height/droplet hashes. | One laptop; three seeds only at one workload; globally ordered GPU baseline. |
+| Representative full field | 128 x 128, 16,384 cells | Per-cell initial/CPU/GPU values, difference heatmap and central cross-section. | One representative case, not the largest-error case. |
+| Renderer post-cleanup validation | 240 frames, exit 0, zero validation-error matches | Final interactive graphics path passes the finite validation smoke. | Resize/minimize stress is not included. |
+| Installed GPU benchmark | Two verified repetitions without explicit shader path | Packaged benchmark and shader discovery work outside the build-tree invocation. | One installed environment. |
+| Installed renderer | 60 frames, exit 0 | Packaged interactive executable launches and completes a finite run. | No separate installed-path validation-layer count is claimed. |
 
-Raw CSV, exact commands, environment/hardware capture and SHA-256 integrity hashes
-are retained beside the summaries. They do not provide a durable source revision,
-binary/shader hash or final-field hash. If the source changes, the affected tests
-and experiments must be repeated into a new result package rather than rewriting
-r1. The renderer smoke is retained but is not registered with CTest.
+Exact retained locations include:
+
+- `results/formal_20260811_r2/logs/ctest_debug.txt`;
+- `results/formal_20260811_r2/logs/ctest_release.txt`;
+- `results/formal_20260811_r2/logs/gpu_compute_validation_verbose.txt`;
+- `results/formal_20260811_r2/logs/renderer_validation_post_cleanup/SUMMARY.txt`;
+- `results/formal_20260811_r2/logs/installed_gpu_smoke.csv`; and
+- `results/formal_20260811_r2/logs/installed_renderer_summary.txt`.
 
 ## 4. Logical automated-test inventory
 
-The CPU unit executable contains several logical tests. Giving them stable IDs in
-the report makes traceability possible even though they currently share one test
-process.
-
-| ID | Current implementation | Primary acceptance condition | RQ / requirements |
+| ID | Implementation/evidence | Primary acceptance condition | RQ / requirement |
 |---|---|---|---|
-| T-CPU-01 Sampling and deterministic terrain | `src/terrain_erosion_tests.cpp:142-160` | Bilinear height/gradient sampling matches analytic expectations; equal procedural seed produces equal terrain. | RQ1; FR-01; NFR-04 |
-| T-CPU-02 PGM input | `src/terrain_erosion_tests.cpp:163-225` | P2 and P5, 8/16-bit and CRLF fixtures decode; truncation, invalid ranges/headers and invalid scale fail clearly. | FR-01; NFR-09 |
-| T-CPU-03 Parameter and time validation | `src/terrain_erosion_tests.cpp:229-277` | Finite inputs are normalized to documented ranges; non-finite values, zero capacity and invalid update intervals are rejected. | NFR-02; NFR-09 |
-| T-CPU-04 Fixed-tick partition and reset | `src/terrain_erosion_tests.cpp:280-305` | One `1.0 s` call equals one hundred `0.01 s` calls for the selected case; reset reproduces the original state/random sequence exactly. | RQ1; FR-07; NFR-03; NFR-04 |
-| T-CPU-05 Dynamic-cap mass ledger | `src/terrain_erosion_tests.cpp:308-331` | Lowering the future live-droplet cap does not delete active droplets or their carried sediment; accounted mass remains within the declared test tolerance. | RQ1; NFR-01 |
-| T-CPU-06 Minimum terrain and boundary outflow | `src/terrain_erosion_tests.cpp:335-363` | A minimum supported terrain remains finite; boundary-carried sediment enters outflow and the ledger closes within tolerance. | RQ1; FR-02; NFR-01; NFR-02 |
-| T-CPU-07 Realtime regression | `src/terrain_erosion_tests.cpp:366-399` | A controlled simulation is non-inert, finite/non-negative and mass-accounted. | RQ1; FR-02; NFR-01; NFR-02 |
-| T-CPU-08 Benchmark smoke | `benchmarks/CMakeLists.txt:39-53` | Small fixed workload terminates and writes the configured CSV. | FR-04; FR-06; NFR-06 |
-| T-GPU-01 Paired compute verification | `benchmarks/CMakeLists.txt:55-73`; `src/gpu_erosion_benchmark.cpp:313-341` | Compute is non-inert; timestamp is positive; lifecycle counts match; RMSE/max difference and both mass errors are bounded. | RQ1; RQ2; FR-03; NFR-01; NFR-02; NFR-05 |
-| T-RENDER-01 Finite-frame validation smoke | Environment hook in `VulkanEngine::run`; not registered with CTest; retained under `results/formal_20260811_r1/logs/renderer_validation_final/` | Repaired Debug application ran 240 frames, exited 0 and produced zero validation-error matches; the before-fix failure is retained. | FR-05; NFR-05; NFR-09 |
-| T-PACKAGE-01 Installed-tree smoke | Not automated | Installed application and both benchmark executables find DLLs, shaders and optional assets outside the build tree. | NFR-07; NFR-08; NFR-09 |
+| T-CPU-01 | Sampling and deterministic terrain in `src/terrain_erosion_tests.cpp` | Analytic height/gradient values match; equal seeds reproduce terrain. | RQ1; FR-01; NFR-04 |
+| T-CPU-02 | PGM input tests | P2/P5, 8/16-bit and CRLF decode; truncation, range and header errors fail clearly. | FR-01; NFR-09 |
+| T-CPU-03 | Parameter/time validation | Legal finite inputs are normalized as documented; non-finite and invalid values are rejected. | NFR-02; NFR-09 |
+| T-CPU-04 | Fixed-tick partition and reset | Equal simulated duration under selected frame partitions gives equal state; reset reproduces state/RNG. | RQ1; FR-07; NFR-03/04 |
+| T-CPU-05 | Dynamic-cap ledger | Reducing future live capacity does not discard active sediment or break the ledger. | RQ1; NFR-01 |
+| T-CPU-06 | Minimum terrain and outflow | Minimum supported terrain remains finite; boundary sediment enters outflow and the ledger closes. | RQ1; FR-02; NFR-01/02 |
+| T-CPU-07 | Realtime regression | Simulation is non-inert, finite/non-negative and mass-accounted. | RQ1; FR-02; NFR-01/02 |
+| T-CPU-08 | CPU benchmark smoke | Small fixed workload terminates and writes the expected CSV. | FR-04/06; NFR-06 |
+| T-GPU-01 | Paired compute verification | Non-inert dispatch; positive timestamp; lifecycle match; bounded RMSE/max error/mass; stable hashes. | RQ1/02; FR-03/04/06; NFR-01/02/04/05 |
+| T-GPU-02 | Debug compute validation | `--verify --validation` exits 0 with zero errors and warnings. | NFR-05/09 |
+| T-RENDER-01 | Finite renderer validation | 240 frames exit 0 with zero validation-error matches. | FR-05; NFR-05/09 |
+| T-PACKAGE-01 | Installed benchmark/renderer smokes | Installed benchmark finds shader and verifies; renderer completes 60 frames. | NFR-07/08/09 |
 
 ## 5. Requirements-to-validation matrix
 
 ### 5.1 Functional requirements
 
-| Requirement | Current evidence | Status | Required validation or experiment | Required retained artifact |
-|---|---|---|---|---|
-| **FR-01** — validated P2/P5 height field or deterministic synthetic terrain | Loader at `src/terrain_erosion.cpp:116-147`; deterministic generator at lines 149-192; T-CPU-01/02; retained Debug/Release CTest logs. | **Automated for selected fixtures in both builds.** | Add an optional real submission input only if its provenance is known; record input type, dimensions, scale, seed and file/hash. | Fixture provenance and input/hash metadata in the final manifest. |
-| **FR-02** — CPU gradient motion, capacity, erosion, deposition, evaporation, termination and outflow | `src/terrain_erosion.cpp:194-411`; T-CPU-05/06/07; equation/lifecycle/code mapping in `docs/technical/ALGORITHM_AND_ARCHITECTURE.md:88-295`. | **Implemented; substantial automated coverage.** | Add explicit tests for uphill deposition, low-water/lifetime termination and a tiny hand-computable transition; retain a parameter-boundary sweep. | Test log, frozen technical traceability document and sweep CSV. |
-| **FR-03** — real Vulkan compute modifies terrain | GPU buffers/pipeline/dispatch/readback at `src/gpu_erosion.cpp:940-1201`; ordered shader; T-GPU-01; 70 successful formal paired rows across seven configurations. | **Demonstrated over the declared r1 matrix.** | Retain an exact shader/binary/source identifier and a compute validation-layer log; add seeds/parameters only for broader claims. | Raw CSV/logs/environment exist; shader/source hash and validation log remain. |
-| **FR-04** — CPU/GPU experiments accept explicit seed, size, workload and parameter set | CPU CLI exposes seeds, size, workload and model parameters. GPU CLI exposes seed, size, droplets and steps; r1 retains every exact command, but GPU model parameters are fixed in code and not all appear in its CSV/manifest. | **Substantial for reproducing r1; requirement remains partial.** | Expose or record every paired model parameter and bind them to a source/binary revision; add final output hashes. | Complete final manifest/CSV schema, source/shader identifier and output hashes. |
-| **FR-05** — interactive terrain/droplet rendering and documented presets | Terrain/droplet rendering and controls exist; the final retained 240-frame Debug renderer run exits 0 with zero validation-error matches. | **Technically demonstrated; manual control evidence incomplete.** | Exercise each preset/reset and capture consistent before/after and active-droplet views. | Existing validation log plus manual checklist/screenshots and configuration. |
-| **FR-06** — machine-readable raw results and final fields or hashes | r1 retains 100 raw CSV rows, CPU/GPU summary CSV/Markdown, analysis scripts/figures and SHA-256 hashes for raw evidence. Final height fields/hashes are not exported. | **Substantial; raw-results half demonstrated.** | Add a stable final-height field/hash per configuration and bind r1 or a successor to the final source revision. | Existing immutable raw/summary/figure hashes plus final-state and source hashes. |
-| **FR-07** — reset restores state and random sequence | Reset reseeds the initial generator (`src/terrain_erosion.cpp:250-260`); T-CPU-04 checks exact repeatability; Debug/Release logs retain the pass. | **Automated for the selected case in both builds.** | Add an application-level manual reset check only if it is shown in the report. | Existing CTest logs and optional UI checklist/screenshot. |
+| Requirement | Final r2 evidence | Status | Extension needed only for a broader claim |
+|---|---|---|---|
+| **FR-01** — validated P2/P5 or deterministic synthetic terrain | Strict loader, procedural generator, P2/P5 8/16-bit/CRLF/malformed fixtures and stable CPU hashes. | **Demonstrated.** | Record licence/hash for any external submission height map. |
+| **FR-02** — CPU gradient motion, capacity, erosion, deposition, evaporation, termination and outflow | Source transition, equation-to-code mapping, outflow/cap/regression tests and 140 CPU formal rows. | **Demonstrated for the declared specification.** | Add a tiny hand-computable transition and explicit test for every termination reason. |
+| **FR-03** — genuine Vulkan compute modifies terrain | Pipeline/buffers/dispatch/readback, deterministic shader, Debug/Release verification, compute validation and 90 paired rows. | **Demonstrated.** | A parallel backend would be a new requirement and requires new semantics/evidence. |
+| **FR-04** — explicit seed, size, workload and parameter profile | CPU CLI/CSV and exact 40-column GPU schema retain seed, dimensions, work and all solver parameters. | **Demonstrated.** | Add paired parameter levels only for wider equivalence claims. |
+| **FR-05** — interactive terrain/droplet rendering and controls | Renderer source, 240-frame clean validation smoke and 60-frame installed renderer smoke. | **Technically demonstrated.** | Student captures purposeful screenshots and checks presets/reset if used in the report. |
+| **FR-06** — machine-readable results and final field or hashes | 230 raw rows; stable CPU and four paired hash classes; one 16,384-cell field; summary CSV/Markdown and figures. | **Demonstrated.** | Export additional full fields only for broader spatial analysis. |
+| **FR-07** — reset restores state and RNG | Reset reseeds initial generator; exact reset test passes Debug and Release. | **Demonstrated for the selected case.** | Optional application-level manual reset capture. |
 
 ### 5.2 Non-functional requirements
 
-| Requirement | Current evidence | Status | Required validation or experiment | Required retained artifact |
-|---|---|---|---|---|
-| **NFR-01** — solid-mass accounting | CPU ledger includes terrain, carried sediment and outflow; tests cover dynamic cap/outflow/regression. Across r1, standalone CPU maximum absolute/relative mass errors are `0.00287979`/`8.98e-9`; paired maximum absolute error is `0.00127359`, inside the predeclared gate. | **Demonstrated for tests and r1 configurations.** | Add explicit remaining termination cases and report both absolute/relative values in the final text; retain tolerance rationale. | Existing raw/summary data plus any expanded lifecycle sweep. |
-| **NFR-02** — finite, non-negative state | CPU/GPU validation rejects non-finite state; Debug/Release tests pass and every formal invocation completed with its verification gate. | **Demonstrated for tested/r1 ranges.** | Sweep additional legal parameter boundaries/seeds only if claiming the full supported range. | Existing logs/CSV plus any expanded sweep/failure log. |
-| **NFR-03** — frame independence | T-CPU-04 checks equal total time under two caller partitions; benchmarks use explicit fixed ticks. | **Automated selected case.** | Add several supported partitions around tick boundaries and a longer duration. Report exact equality or the chosen numeric tolerance. | Partition test log and configuration. |
-| **NFR-04** — repeatability | Fixed seeds, exact reset test and pre-generated paired work exist. The ten repetitions per paired configuration reproduce identical numerical outputs, although no final-field/process hash is emitted. | **Substantial.** | Compare final field hashes across independent processes and additional seeds; disclose any GPU variation. | Final-field/hash table tied to the executable/source. |
-| **NFR-05** — Vulkan correctness | Compute barriers, timestamps and readback execute in Debug/Release tests. The initial renderer log exposed semaphore reuse; image-indexed presentation semaphores were added, and the final 240-frame Debug run exits 0 with zero validation-error matches. | **Demonstrated for renderer; partial for compute validation.** | Retain a validation-layer run of the headless compute executable; optionally add resize/minimize cases. | Renderer before/final audit logs exist; compute validation log remains. |
-| **NFR-06** — fair timing | r1 uses Release, two warm-ups, `n=10`, CPU steady-clock timing, GPU timestamps and separate kernel/end-to-end boundaries. Raw rows, environment, summaries and figures are retained. | **Demonstrated for the declared machine/matrix.** | Record power/thermal/background-load state in any successor and do not mix workload contracts. | Existing raw CSV/environment/commands/summaries; successor control notes if rerun. |
-| **NFR-07** — reproducibility | README/protocols plus r1 exact commands, environment/hardware capture, raw hashes, analysis scripts and test logs form a strong artifact. A durable source/binary/shader identifier and exact dependency provenance are absent. | **Substantial.** | Bind results to a genuine source/archive checksum; reproduce from a clean archive/install; resolve dependency versions where possible. | Existing artifact plus source/binary/shader hashes, clean-package log and provenance. |
-| **NFR-08** — explicit portability boundary | README states Windows/VS2022/Vulkan requirements and does not claim other platforms. | **Demonstrated as a boundary.** | Test the declared minimum Vulkan/device requirements on the final system; document GPU-unavailable behaviour. | Supported-environment manifest and any fallback diagnostic. |
-| **NFR-09** — actionable failure behaviour | PGM/parameter tests check exceptions; renderer falls back to procedural terrain after height-map load failure; benchmark parsers report invalid options/resources. | **Substantial.** | Test missing shader, malformed PGM, unwritable output, unsupported/missing Vulkan and missing runtime DLL/resource cases. Check that the process exits non-zero with an actionable message where recovery is impossible. | Negative-test log with command, expected/actual exit and message. |
-
-## 6. Formal verification and experiment programme
-
-The formal r1 package completes the core build, CPU scaling, paired CPU/GPU and
-renderer checks below. The uncompleted extensions remain useful limits on the
-claims. If the source changes, create a successor package; do not overwrite r1.
-
-### E-BUILD — frozen build and automated checks
-
-| Item | Configuration | Pass gate | r1 status |
+| Requirement | Final r2 evidence | Status | Remaining boundary |
 |---|---|---|---|
-| E-BUILD-D | Configure/build/test in Debug | All registered tests pass; complete log retained; no stale shader/resource path. | **Passed 3/3; log retained.** Configure/build log and durable source identifier are not in r1. |
-| E-BUILD-R | Configure/build/test in Release | All registered tests pass; complete log retained; executables report/manifest the frozen revision and environment. | **Passed 3/3; log retained.** Environment is retained; durable source identifier is not. |
-| E-INSTALL | Install then launch from the installed tree | Application and both benchmarks locate DLLs/shaders; no dependency on the source/build working directory. | **Not retained in r1.** |
+| **NFR-01** — represented solid-mass accounting | Cap/outflow/regression tests; paired max absolute error `0.00127359`; CPU max relative error `8.980e-9`. | **Demonstrated in the tested domain.** | This is the stated ledger, not water/energy/real-soil conservation. |
+| **NFR-02** — finite and non-negative state | Unit checks and formal verification pass every retained invocation. | **Demonstrated in tested ranges.** | Full legal parameter Cartesian product is not tested. |
+| **NFR-03** — frame independence | Fixed-tick spawning and selected `1 x 1.0 s` versus `100 x 0.01 s` equality test. | **Automated selected case.** | Additional partitions around tick boundaries would extend coverage. |
+| **NFR-04** — repeatability | Reset exactness; stable CPU terrain hashes; all four CPU/GPU output hash types stable in 9/9 paired files across ten repetitions. | **Demonstrated within the retained executable/configuration.** | Cross-build/device repeatability is not established. |
+| **NFR-05** — Vulkan correctness | Explicit compute validation `0/0`; post-cleanup renderer 240 frames `0` errors; barriers and per-frame ownership documented. | **Demonstrated for retained smokes.** | Resize/minimize/restore stress is optional extension. |
+| **NFR-06** — fair timing | Release, validation off, two warm-ups, ten repetitions, steady-clock CPU, GPU timestamps and separate kernel/end-to-end boundaries. | **Demonstrated.** | Temperature/background-load traces are not retained. |
+| **NFR-07** — reproducibility | Exact commands/environment; Git/source/raw/binary/SPIR-V/analysis/artifact manifests; runner and analysis tools; installed smokes. | **Demonstrated for the retained package.** | Dependency notice/version audit remains incomplete. |
+| **NFR-08** — portability boundary | Windows/VS2022/Vulkan boundary is explicit; installed benchmark and renderer run on the declared system. | **Demonstrated as a bounded support claim.** | Other platforms/devices are not claimed. |
+| **NFR-09** — actionable failure behaviour | Input/parameter exceptions, benchmark CLI diagnostics, shader installation and procedural fallback are exercised. | **Substantial.** | Add retained negative tests for missing DLL/shader, unwritable output and unavailable Vulkan if required. |
 
-### E-CPU-CORRECT — CPU robustness sweep
+## 6. Formal experiment programme and completed status
 
-**r1 status:** the Debug/Release unit suite covers the selected analytic, I/O,
-parameter, partition, reset, cap, minimum-terrain, outflow and regression cases.
-The broader multi-seed/parameter/termination sweep below remains prospective.
+### E-BUILD — frozen build and checks
 
-Use deterministic procedural inputs and fixed ticks. At minimum cover:
+| Item | Pass gate | r2 result |
+|---|---|---|
+| Debug suite | All registered diagnostic tests pass. | **4/4 passed.** |
+| Release suite | All registered non-validation tests pass. | **3/3 passed.** |
+| Compute validation | Validation enabled; zero errors/warnings; numerical verification and repeatability pass. | **Passed, 0 errors / 0 warnings.** |
+| Renderer validation | Finite run exits 0 with zero validation-error matches. | **Passed, 240 frames.** |
+| Installation | Benchmark finds installed shader and verifies; renderer launches from installed tree. | **Passed: benchmark two repetitions; renderer 60 frames.** |
 
-- terrain dimensions `2`, `8`, `32`, `64`, `128` where appropriate;
-- at least three declared terrain/simulation seed pairs;
-- zero and maximum documented spawn rate, minimum and maximum live-droplet cap;
-- lower/default/upper valid capacity, erosion, deposition, evaporation and radius;
-- flat, planar slope and seeded rough terrain; and
-- termination through boundary exit, water depletion, lifetime/stall and dynamic
-  cap reduction.
+### E-CPU-PERF — interactive workload scaling
 
-For every case record finite/non-negative status, terrain mass, carried sediment,
-outflow, absolute/relative mass error, lifecycle counts and final field/hash.
-This sweep is a correctness experiment; runtime is secondary.
+Three configurations run 600 fixed updates with two warm-ups and ten measured
+repetitions:
 
-### E-GPU-EQUIV — paired CPU/GPU robustness sweep
-
-**r1 status:** a reduced formal domain was completed at 120 steps and seed 77:
-terrain sizes `32`, `64`, `128` and `256` at 64 droplets, plus 128-sized runs at
-16, 256 and 1,024 droplets. All 70 measured rows passed `--verify`. This covers
-resolution and workload variation but not multiple seeds or model parameters.
-
-A future broader study could include:
-
-| Factor | Predeclared levels |
-|---|---|
-| Terrain dimensions | `32 x 32`, `64 x 64`, `128 x 128` |
-| Droplet workload | `16`, `64`, `256` |
-| Fixed steps | `60`, `120` |
-| Work-stream seeds | at least three fixed seeds chosen before execution |
-
-Run `--verify` for every selected combination. If the Cartesian product is too
-large, publish the exact reduced design (for example, matched small/medium/large
-configurations crossed with all seeds). Record activity, lifecycle counts,
-height-field RMSE and maximum absolute difference, CPU/GPU mass errors, timestamp
-validity and output hashes. The current shader is globally ordered; this study
-tests numerical agreement, not parallel scaling.
-
-### E-CPU-PERF — standalone CPU scaling
-
-**r1 status:** completed exactly as the three configurations below, using two
-warm-ups and ten measured repetitions. Raw and grouped results are retained.
-
-| Terrain | Maximum active droplets | Updates | Warm-up | Measured repetitions |
+| Terrain | Cap | Spawn/s | Median elapsed | Median droplet steps/s |
 |---:|---:|---:|---:|---:|
-| `64 x 64` | 256 | 600 | 2 | 10 |
-| `128 x 128` | 1,024 | 600 | 2 | 10 |
-| `256 x 256` | 4,096 | 600 | 2 | 10 |
+| 64 x 64 | 256 | 64 | `2.947 ms` | `1.280e7` |
+| 128 x 128 | 1,024 | 256 | `21.540 ms` | `1.325e7` |
+| 256 x 256 | 4,096 | 1,024 | `106.531 ms` | `1.636e7` |
 
-Report mean, median, sample standard deviation, minimum, maximum, updates/second,
-droplet-steps/second and correctness metrics. Record thermal/power/background-load
-controls. These timings characterize `RealtimeErosionSimulator`; they must not be
-used to calculate paired CPU/GPU speedup.
+This is combined workload scaling. It must not be described as an isolated effect
+of terrain resolution.
 
-### E-PAIR-PERF — matched CPU/GPU timing
+### E-SENS — one-factor CPU sensitivity
 
-**r1 status:** completed for all seven E-GPU-EQUIV configurations with two
-discarded warm-ups and ten measured repetitions. Grouped median kernel ratios are
-`0.1610x–0.1755x` and grouped median end-to-end ratios are
-`0.1133x–0.1735x`; all are CPU/GPU ratios below parity. For each repetition r1
-retains:
+The baseline and low/high capacity, erosion, deposition, evaporation and radius
+levels yield 11 configurations and 110 rows. Each non-baseline case changes one
+parameter while holding terrain, seeds, work, timestep and all other parameters
+constant. Report eroded, deposited and outflow ratios plus height standard
+deviation. The experiment demonstrates parameter responsiveness, not calibration
+or interaction effects.
 
-- paired CPU compute milliseconds;
-- GPU timestamp kernel milliseconds;
-- CPU and GPU end-to-end milliseconds;
-- kernel and end-to-end ratios defined as `CPU/GPU`;
-- RMSE, maximum absolute difference and both mass errors; and
-- the complete controlled configuration and environment.
+### E-GPU-EQUIV / E-PAIR-PERF — matched CPU/GPU study
 
-A ratio below `1.0` is a slowdown and must be reported as such. The deterministic
-single-invocation shader is expected to expose ordering overhead; the experiment
-must not presuppose a speedup.
+Nine configurations use 120 steps, two warm-ups and ten repetitions. They cover
+32, 64, 128 and 256 terrain dimensions; 16, 64, 256 and 1,024 droplets; and seeds
+`1`, `77` and `2026` at the 64 x 64 / 64-droplet workload.
 
-### E-RENDER — interactive/renderer acceptance
+All 90 rows pass `--verify` and report valid GPU timestamps. Grouped median
+CPU/GPU kernel ratios are `0.050x–0.065x`; end-to-end ratios are
+`0.044x–0.062x`; zero of nine configurations reaches parity. The deterministic
+GPU is therefore approximately 15.5–20.2 times slower by grouped median kernel
+time on this machine. This is a negative result for the globally ordered
+correctness baseline, not evidence about a future parallel solver.
 
-**r1 status:** the first Debug run found illegal presentation-semaphore reuse and
-is preserved. After repair, a reproducible `240`-frame run exited 0 with zero
-validation-error matches. This satisfies the finite-frame renderer gate and
-demonstrates that validation was capable of finding a real defect. It does not
-validate the separate headless compute executable.
+### E-FIELD — representative spatial comparison
 
-In a short manual run, still verify:
+`heightfield_128_256_seed77.csv` contains 128 x 128 unique cells and six columns:
+coordinates, initial height, CPU height, GPU height and signed difference. The
+retained analysis reports RMSE `1.8957885e-6`, MAE `4.8999209e-7`, maximum
+absolute difference `8.6784363e-5` at `(70, 49)` and 3,219 bit-different cells.
+It supports a worked spatial comparison, not a claim about every configuration.
 
-1. procedural fallback and, if used, a documented PGM input;
-2. visible terrain and active droplets;
-3. all three presets, parameter controls, pause/time scaling and reproducible
-   reset;
-4. mass/lifecycle diagnostics remain finite; and
-5. resize/minimise/restore and shutdown complete without an error.
+## 7. Metrics and acceptance criteria
 
-Record the exact configuration and capture a small, purposeful figure set. Manual
-inspection is presentation evidence and complements, but does not replace, the
-validation log.
+| Metric/invariant | Definition and gate | Final evidence |
+|---|---|---|
+| Accounted solid mass | `sum(height) + carried sediment + boundary outflow`; report absolute and relative error. | CPU max relative `8.980e-9`; paired max absolute `0.00127359`. |
+| Paired mass gate | `max(0.01, |initial mass| x 2e-7)`. | All 90 rows pass. |
+| Finite/non-negative state | No NaN/Inf; declared non-negative quantities remain non-negative. | Unit and formal verification pass. |
+| Frame partition | Equal total simulated duration gives equal selected final state. | Selected exact-equality test passes. |
+| Repeatability | Stable FNV-1a-64 output hashes within file/backend. | CPU 3/3 and sensitivity 11/11 terrain hashes stable; four paired hash classes stable in 9/9 files. |
+| Height RMSE | Paired CPU versus GPU; gate `<= 1e-3`. | Largest `1.15516e-4`. |
+| Maximum height difference | Gate `<= 1e-2`. | Largest `0.00315666`. |
+| Lifecycle agreement | Activated droplets and lifecycle steps equal for matched semantics. | Exact agreement required by every passing `--verify`. |
+| Non-inert work | Droplets activate, lifecycle work occurs and output changes. | Required by every passing `--verify`. |
+| GPU timing | Positive Vulkan timestamp; kernel and end-to-end reported separately. | 90/90 valid. |
+| Vulkan diagnostic cleanliness | Validation error count is zero for accepted smoke. | Compute `0/0`; renderer 240 frames, zero error matches. |
 
-### E-SENS — sensitivity and terrain-character evaluation
+Passing these gates supports correctness relative to the declared software
+specification and tested domain. It does not establish physical realism.
 
-**r1 status:** not performed. The formal matrices vary combined interactive CPU
-workload and paired terrain/droplet workload, but they do not vary erosion model
-parameters or evaluate terrain character.
+## 8. Evidence package and provenance
 
-To answer limitations rather than only display attractive output, predeclare a
-small one-factor-at-a-time or factorial study over capacity, erosion, deposition,
-evaporation and radius. Hold seed, terrain and ticks fixed. Retain before/final and
-difference fields, represented mass error and available height statistics. If
-slope, roughness or drainage descriptors are added, define the equations and
-interpret them as selected structural measures, not as complete realism metrics.
+The final package contains:
 
-No participant study is required for the current technical RQs. If the project is
-later claimed to improve usability, artist control or perceived realism, design a
-separate prospective human study with the required ethics and consent; do not
-retrofit anecdotal comments as evaluation.
+- `README.md`, `COMMANDS.txt`, `ENVIRONMENT.txt` and `PROVENANCE.md`;
+- 3 CPU workload, 11 sensitivity and 9 paired raw CSV files;
+- one representative per-cell field CSV;
+- generated CSV/Markdown summaries and six SVG/PNG figure pairs;
+- Debug/Release, compute-validation, renderer and installed-tree logs;
+- `SOURCE_SHA256.txt` for the measurement source at Git `e8f27b5…`;
+- `RAW_SHA256.txt` for the raw measurement freeze;
+- `BINARY_SHA256.txt` for Release/Debug/installed executables and SPIR-V;
+- `ANALYSIS_SOURCE_SHA256.txt` for the four final analysis scripts; and
+- `ARTIFACT_SHA256.txt` for the final retained directory.
 
-## 7. Metrics and predeclared acceptance criteria
-
-| Metric / invariant | Definition | Gate and retained r1 evidence | Formal reporting rule |
-|---|---|---|---|
-| Accounted solid mass | `sum(height) + carried sediment + boundary outflow` | CPU tests pass. r1 interactive CPU maximum absolute/relative error is `0.00287979`/`8.98e-9`; paired maximum absolute error is `0.00127359`. | Report initial mass, every final component, signed/absolute error and `absolute error / |initial mass|`. Justify any CPU bound before the sweep. |
-| Paired mass bound | Maximum absolute CPU or GPU error | `max(0.01, |initial mass| x 2e-7)`; all 70 r1 paired rows pass. | Keep fixed unless a documented precision analysis justifies a prospective change. Never tune after viewing results. |
-| Finite/non-negative state | No NaN/Inf; height, water, sediment and diagnostics obey declared non-negativity | Enforced in CPU/GPU validation; all retained invocations completed their gate. | Any violation fails correctness and invalidates the associated performance row. |
-| Frame-partition equality | Equal total simulated time under supported caller partitions | Exact state equality for the selected `1 x 1.0 s` versus `100 x 0.01 s` case | Extend partitions; report exact equality or a predeclared tolerance. |
-| Repeatability | Same frozen executable/configuration/seed gives same final field/hash | CPU reset comparison is exact; repeated paired numerical metrics are identical. r1 does not export a final-field/process hash. | Add explicit final-field hashes across independent processes and disclose the algorithm/GPU variation. |
-| Height RMSE | Square root of mean squared cell difference, paired CPU versus GPU | Gate `<= 1e-3`; largest r1 value `1.15516e-4`. | Report RMSE per configuration and distribution/maximum across the tested domain. |
-| Maximum height difference | Maximum absolute cell difference | Gate `<= 1e-2`; largest r1 value `0.00315666`. | Report with the location or a difference image for anomalous cases. |
-| Lifecycle agreement | Activated droplets and lifecycle-step counts | Exact equality required; all r1 paired rows pass `--verify`. | Require exact agreement for deterministic paired semantics. |
-| Non-inert output | Droplets activate, lifecycle work executes, erosion/terrain change occurs | Enforced by `--verify`; all r1 paired invocations pass. | Report the corresponding activity values; a zero-work timing is invalid. |
-| CPU timing | `steady_clock` around the declared transition | Implemented | Report boundary, repetitions and descriptive statistics. |
-| GPU kernel timing | Vulkan timestamps around compute dispatches, converted by timestamp period | Positive valid timestamp required; all 70 r1 rows report valid timing. | Report availability, timestamp period/bits and kernel statistics. |
-| GPU end-to-end timing | CPU-observed preparation/upload/submit/wait/readback interval | Implemented | Report separately from kernel time; do not compare an asymmetric boundary. |
-| Vulkan diagnostic cleanliness | Count of validation errors/messages classified as errors | Initial renderer run failed and is retained; repaired 240-frame run exits 0 with zero error matches. No retained compute validation-layer log. | Preserve both renderer logs; add a separate compute validation-layer capture before claiming full Vulkan diagnostic cleanliness. |
-
-Passing these gates supports correctness *with respect to the declared software
-specification and tested domain*. It does not establish calibrated physical
-accuracy.
-
-## 8. Evidence package layout
-
-The current immutable package is `results/formal_20260811_r1`. It contains
-`README.md`, exact `COMMANDS.txt`, environment/hardware captures, SHA-256 hashes,
-raw CPU/GPU CSV, generated summaries/figures and Debug/Release/renderer logs. Its
-main omissions are a durable source/binary/shader identifier, final-field hashes,
-configure/build/install logs and recorded power/thermal/background-load state.
-
-Use the following target layout for any successor, with an honest run identifier
-and without overwriting r1:
-
-```text
-results/<run-id>/
-├── README.md                 # exact commands, purpose and exclusions
-├── manifest.json             # source revision, build, hardware, driver, SDK,
-│                             # compiler, OS, power mode, seeds and parameters
-├── logs/
-│   ├── configure.txt
-│   ├── build_debug.txt
-│   ├── ctest_debug.txt
-│   ├── renderer_validation.txt
-│   ├── build_release.txt
-│   └── ctest_release.txt
-├── cpu/raw/                  # immutable standalone CPU CSV
-├── gpu/raw/                  # immutable paired CPU/GPU CSV
-├── fields-or-hashes/         # final state evidence and algorithm identifier
-├── summaries/                # generated tables, never hand-copied
-├── figures/                  # generated plots and selected visual captures
-├── scripts/                  # exact analysis/plot versions used
-└── checksums.txt             # integrity hashes for retained evidence
-```
-
-The manifest should record missing values explicitly as `unknown`; it must not
-guess a dependency commit, experiment date or hardware property. r1's
-`RAW_SHA256.txt` protects the listed raw CSV/text evidence, but it is not a source
-revision or final-state hash.
+The two-phase freeze is deliberate. Presentation-layer sensitivity parsing was
+corrected after measurement to use an appropriate float32 tolerance and clear
+radius label; no raw CSV, command, executable, shader or measured value changed.
+The separation prevents retrospective rewriting of the measurement manifest.
 
 ## 9. Analysis and figure rules
 
-- Group only rows with identical backend contract, source revision, build,
-  hardware, terrain/workload, seeds and model parameters.
-- Report `n`, mean, median, sample standard deviation, minimum and maximum. Use a
-  paired analysis for CPU/GPU rows produced in the same benchmark repetition.
-- State whether a speed ratio is kernel-only or end-to-end and define the ratio in
-  every table or caption.
-- Show correctness beside speed. A faster configuration with failed mass/finite
-  checks is not an accepted optimization.
-- Produce before/final/difference images from the retained field, not from an
-  unrelated interactive run.
-- Give every figure units, configuration, sample count and source artifact; cite
-  it from the main text and explain which RQ it answers.
-- Do not compare raw timing values with historical papers as if hardware and
-  workload were equivalent. Use those papers to discuss method and context.
-- Keep negative and null results. They are particularly informative for RQ4.
+- Group only rows with identical backend contract, source, build, hardware,
+  terrain/workload, seeds and model parameters.
+- Report `n`, mean, median, sample standard deviation, minimum and maximum.
+- Define every ratio in the table/caption; here `CPU/GPU < 1` means slowdown.
+- Show correctness beside speed; a failed mass/finite-state row is not an accepted
+  optimization.
+- Generate difference images from retained field data, not from an unrelated UI
+  capture.
+- Give figures units, sample count, configuration and source artifact.
+- Do not compare raw timings with literature as if hardware/workloads were equal.
+- Keep negative/null results, especially the ordered GPU slowdown.
 
 ## 10. Threats to validity and controls
 
-| Threat | Consequence | Control / disclosure |
+| Threat | Consequence | Control/disclosure |
 |---|---|---|
-| The ordered GPU reference exposes no droplet parallelism. | Its timing is not representative of an optimized GPU algorithm. | Call it a deterministic correctness baseline; use the outcome to discuss ordering cost and future semantics. |
-| Interactive and paired CPU paths have different workload contracts. | Dividing unrelated timings produces an invalid speed ratio. | Use only paired benchmark rows for CPU/GPU ratios; characterize the interactive CPU path separately. |
-| One RTX 5060 Laptop GPU/driver and one CPU system limit external validity. | Performance may not generalize. | r1 declares the environment; restrict conclusions to that machine and optionally repeat on a second available GPU without implying a representative sample. |
-| Resolution changes implicit cell scale. | Quality or mass differences may reflect changed effective physical scale. | Treat resolution as a sensitivity factor; state parameters in normalized grid units and discuss the limitation. |
-| The paired matrix uses only seed 77; terrain/seed selection can favour a conclusion. | Numerical agreement may not generalize to other paths. | Bound the r1 conclusion to seed 77 and add predeclared seeds before making a wider-domain claim. |
-| Warm-up, thermals or background work distort timing. | Biased or noisy performance data. | r1 uses headless Release, two warm-ups, repetitions and raw retention, but does not record power/thermal/background state; disclose this and capture it in a successor. |
-| Floating-point order creates small differences. | Exact CPU/GPU equality may be unreasonable. | Use predeclared RMSE/max/mass bounds and inspect difference fields; do not relax thresholds retrospectively. |
-| Screenshots invite realism overclaims. | Visual plausibility may be confused with predictive validity. | Pair images with defined metrics and explicit scope; do not use “physically accurate” without external validation. |
-| Missing historical Git/dependency provenance and no r1 source/binary/shader hash weaken reproducibility. | The measured code state may be difficult to identify exactly. | Freeze a real prospective revision/archive, hash the binary/shader, record dependency releases where recoverable and disclose unresolved provenance. |
-| Renderer validation does not automatically validate the headless compute executable. | A clean renderer log could be overgeneralized to a separate Vulkan path. | Claim only successful compute API execution plus numerical/timestamp gates until a compute-specific validation-layer log is retained. |
+| Ordered GPU exposes no droplet parallelism | Timing is not representative of an optimized GPU solver. | Call it a deterministic correctness baseline and interpret slowdown as an ordering/design result. |
+| Interactive and paired CPU paths differ | Cross-harness division gives invalid speed ratios. | Use only matched rows for CPU/GPU ratios. |
+| One laptop/driver | Performance may not generalize. | Restrict claims to the recorded machine. |
+| Three seeds are crossed at one workload only | Broader trajectory diversity is uncertain. | State the exact matrix; cross seeds and workloads prospectively before widening claims. |
+| Paired parameters remain fixed | Equivalence across material controls is unknown. | Do not generalize beyond the profile; add a paired sweep if required. |
+| One-factor sensitivity and one terrain | Interactions and terrain dependence are unknown. | Treat effects as responsiveness evidence, not calibration or causal laws. |
+| Interactive workload factors are confounded | Resolution complexity is not isolated. | Report combined workload scaling only. |
+| Temperature/background traces are absent | Residual timing variation is not fully controlled. | Report raw variability and recorded power scheme; disclose the missing traces. |
+| Ten repetitions | Descriptive variability does not support population inference. | Report raw rows and descriptive statistics; avoid unsupported significance claims. |
+| No empirical ground truth or participant study | Physical realism, prediction and usability are untested. | Keep claims to software invariants, bounded agreement, sensitivity and measured performance. |
 
 ## 11. Exit gates by research question
 
-| Research question | Minimum evidence before answering it in the dissertation | Current status |
+| RQ | Minimum evidence | Final status |
 |---|---|---|
-| **RQ1** | Build/unit checks, finite state, mass ledger and repeatability evidence for a declared domain. | **Met for the tested/r1 domain.** Debug/Release pass; formal errors are bounded. Broader lifecycle/seed and final-field hashes remain. |
-| **RQ2** | Declared paired cases retain RMSE, maximum difference, lifecycle agreement and mass errors; failures remain visible. | **Met for seven seed-77 configurations.** All pass; maximum RMSE/difference are reported. Difference fields/hashes are absent, so spatial analysis is limited. |
-| **RQ3** | Release timing uses declared boundaries, warm-ups and repeated raw rows; summaries report variability and environment. | **Met for the declared laptop/matrix.** Thirty standalone CPU and seventy paired rows are retained; power/thermal state is not. |
-| **RQ4** | Interpret results alongside ordered shader/CPU design and threats; future parallel options identify semantic/synchronization changes. | **Met for the serial-baseline trade-off.** The negative GPU result is mapped to the ordered design; no parallel implementation is claimed. |
+| **RQ1** | Unit/build checks, finite state, mass ledger, repeatability and Vulkan diagnostic evidence. | **Met for the tested domain.** Debug 4/4, Release 3/3, stable hashes, bounded mass and both validation paths pass. |
+| **RQ2** | Matched cases with RMSE, maximum difference, lifecycle/mass gates and retained output evidence. | **Met for nine configurations.** All pass; three seeds are included at one workload; one full field is retained. |
+| **RQ3** | Repeated Release timings with declared boundaries, warm-ups, raw rows, environment and variability. | **Met for the declared laptop/matrices.** 30 interactive and 90 paired rows are retained. |
+| **RQ4** | Ordered-design interpretation, negative results retained and future semantic/synchronization changes identified. | **Met for the serial-baseline trade-off.** No parallel or acceleration claim is made. |
 
-The final Conclusion may answer all four RQs within these explicit boundaries. A
-wider seed, hardware, parameter, physical-realism or parallel-performance claim
-still requires new evidence.
+## 12. Remaining actions
 
-## 12. Outstanding repository-side and student-only actions
+### Repository-side extensions, not blockers for the bounded claims
 
-### Repository-side gaps
+- Add explicit tests for every termination reason and more tick-boundary frame
+  partitions if claiming exhaustive lifecycle coverage.
+- Add missing-resource/unwritable-output/GPU-unavailable negative package tests if
+  deployment robustness is a report focus.
+- Cross paired seeds, parameters, terrains and devices only if broadening
+  numerical or performance claims.
+- Implement a new matched CPU oracle before any batched parallel GPU backend.
 
-- Export a stable final height field/hash and record every paired GPU model
-  parameter plus build/source/binary/shader identifiers.
-- Add a compute-specific validation-layer capture; keep the renderer's before/final
-  logs as an audit trail.
-- Automate or script T-RENDER-01 and T-PACKAGE-01 without making display/GPU tests
-  mandatory on unsupported machines.
-- Add targeted tests for remaining lifecycle terminations and a broader
-  partition/seed/parameter sweep if claims are expanded.
-- Retain exact third-party releases/commits and missing notices where recoverable.
+### Actions only the student can complete
 
-### Actions requiring the student
-
-- Freeze a genuine source revision and keep real version-control history from that
-  point onward. If result-affecting source changes after r1, run and retain a
-  clearly named successor rather than relabelling r1.
-- Complete the university-library search, export and real screening counts.
-- Verify licences/provenance for dependencies, inputs and figures.
-- Check module rules, ethics implications and the required AI-assistance
-  declaration.
-- Review the retained RQ interpretation, assemble the dissertation and verify its
-  template, word limit, references, figure cross-references and English.
+- Complete the university-library search, retain the real export and screening
+  counts, and verify the final bibliography.
+- Write a truthful personal plan-versus-actual reflection; never fabricate earlier
+  Git history or retrospective dates.
+- Verify dependency/input/figure licences and provenance.
+- Check current module rules and make the required AI-assistance declaration.
+- Assemble the official template, check word limit, captions, references,
+  cross-references and declarations, then proofread the final PDF.
+- Understand and defend the implementation, negative GPU result, validity limits
+  and personal contribution in the final demonstration or viva.

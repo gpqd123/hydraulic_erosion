@@ -2,7 +2,7 @@
 
 **Document status:** prospective design and validation plan, 2026-08-11.  
 **Baseline:** the globally ordered compute shader documented in [`ALGORITHM_AND_ARCHITECTURE.md`](ALGORITHM_AND_ARCHITECTURE.md).  
-**Performance status:** an exploratory local run observed approximately **0.58x CPU/GPU kernel speedup** (`CPU/GPU`), so the existing serial GPU baseline was slower than its paired CPU reference. This is provisional: no permanent controlled experiment CSV for that observation is retained in the repository. No performance claim is made here.
+**Performance status:** the accepted artifact [`results/formal_20260811_r2`](../../results/formal_20260811_r2), Git `e8f27b5`, contains 9 paired configurations and 90 rows. Median `CPU/GPU` kernel ratios were **0.050x–0.065x**; 0/9 configurations accelerated, so the serial GPU baseline was approximately 15.5–20.2 times slower on the recorded laptop. This retained negative result characterizes the ordered correctness baseline only, not a future parallel implementation.
 
 ## 1. Objective and non-negotiable correctness contract
 
@@ -65,7 +65,7 @@ There is a deeper semantic constraint: the serial model is in-place. Work item \
 
 ### 3.3 Cell gather / two-pass update
 
-**Design.** In pass A, each droplet reads frozen \(H_t\), updates a provisional state, and writes its requested contributions to private slots. In pass B, each terrain cell gathers relevant requests and writes exactly one \(H_{t+1}\) value. A final pass credits each droplet with the actual erosion allocated to its requests.
+**Design.** In pass A, each droplet reads frozen \(H_t\), updates a planned next state, and writes its requested contributions to private slots. In pass B, each terrain cell gathers relevant requests and writes exactly one \(H_{t+1}\) value. A final pass credits each droplet with the actual erosion allocated to its requests.
 
 **Advantages.** Each pass has a single writer per output element. It needs no optional float atomic extension, supports explicit erosion clamping, and can be deterministic with a fixed gather order.
 
@@ -100,7 +100,7 @@ H'_i=H_i-\alpha_iR_i+D_i.
 
 Droplet \(d\) receives \(\alpha_iR_{di}\) sediment for its request to cell \(i\). Deposits are fully debited from the emitting droplet. This preserves the solid ledger and keeps heights non-negative, but it defines synchronous proportional sharing rather than serial priority.
 
-**Advantages.** Handles arbitrary overlap, has one final writer per cell, can use only Vulkan 1.2/core integer operations, and can define a stable reduction order. It scales with emitted contributions rather than every cell–droplet pair.
+**Advantages.** Handles arbitrary overlap, has one final writer per cell, can use only Vulkan 1.3/core integer operations, and can define a stable reduction order. It scales with emitted contributions rather than every cell–droplet pair.
 
 **Problems.** Highest implementation complexity; requires prefix sums, radix passes, segmented reduction, temporary storage, and careful record-count management. Float reduction must follow a specified order if repeatability is required. Sorting every tick can dominate small workloads.
 
@@ -136,7 +136,7 @@ The recommended first production parallel model is a **synchronous batched, plan
 ```mermaid
 flowchart LR
     HT["H_t and state_t"] --> PLAN["Plan: one invocation per droplet"]
-    PLAN --> PS["Provisional state"]
+    PLAN --> PS["Planned next state"]
     PLAN --> REC["Private contribution records"]
     REC --> BIN["Compact / bin or stable radix sort"]
     BIN --> REDUCE["Per-cell deterministic reduction"]
@@ -180,13 +180,15 @@ records per droplet: the erosion search square plus four bilinear deposit cells.
 NKB\text{ bytes},
 \]
 
-before sort ping-pong buffers, prefix-sum scratch, provisional state, and per-cell totals. For the current maximum radius, \(K=85\). This formula—not an assumed memory figure—must be evaluated against the target device's storage-buffer limits for every benchmark configuration.
+before sort ping-pong buffers, prefix-sum scratch, planned next state, and per-cell totals. For the current maximum radius, \(K=85\). This formula—not an assumed memory figure—must be evaluated against the target device's storage-buffer limits for every benchmark configuration.
 
 Compaction can reduce sorting work by emitting only positive-weight records, but it adds a count/scan/scatter sequence. The fixed-slot representation is preferable for the first correct version because record ownership and bounds are simpler to verify.
 
 ## 7. Staged implementation and acceptance gates
 
 ### Stage 0 — Freeze and retain the serial baseline
+
+**Status: complete for the current serial baseline.** r2 retains the Release matrix, exact 40-column parameters, four stable FNV hashes per row, a representative `--field-csv`, commands/environment/source manifests, compute validation `0 error(s), 0 warning(s)`, a zero-error 240-frame renderer validation run, Debug 4/4, Release 3/3, and installed-tree execution.
 
 Deliverables:
 
@@ -322,14 +324,14 @@ For every configuration report:
 
 The GPU timestamp must bracket only the selected GPU passes; CPU wall time must include any transfers and synchronization required to obtain the reported result. Pipeline construction is either amortized and explicitly excluded or measured separately. Rendering, VSync, and validation layers are excluded from Release performance runs. The complete procedure is in [`BENCHMARK_PROTOCOL.md`](../BENCHMARK_PROTOCOL.md).
 
-A speedup below `1.0` is reported as a slowdown. The provisional approximately `0.58x` serial-baseline observation establishes neither a lower bound nor an expected speedup for a future parallel design.
+A speedup below `1.0` is reported as a slowdown. The retained serial-baseline range of `0.050x–0.065x` establishes neither a lower bound nor an expected speedup for a future parallel design; it measures the cost of globally ordered GPU execution on one machine.
 
 ## 10. Decision record and traceability
 
 | Decision / requirement | Present evidence | Planned artifact | Acceptance test |
 |---|---|---|---|
 | Preserve current serial semantics as an oracle | Ascending CPU loop and one-invocation shader loop | Retained Stage 0 hashes/CSV | Current CPU/GPU bounded-equivalence gate across V-01–V-10 |
-| Do not require optional float atomics | Current shader needs no atomics; Vulkan 1.2 compute context | Plan–reduce–apply shaders using integer indexing/reduction | Run on a Vulkan 1.2 device without float-atomic features |
+| Do not require optional float atomics | Current shader needs no atomics; Vulkan 1.3 / SPIR-V 1.6 context | Plan–reduce–apply shaders using integer indexing/reduction | Run on a Vulkan 1.3 device without float-atomic features |
 | Prevent scatter races | Current serial dispatch has one writer | Per-droplet records and one-writer-per-cell apply | Contention cases V-04–V-06 under validation layers |
 | Preserve mass when erosion is clamped | Current CPU/GPU credit actual removal | Per-cell erosion scale and per-droplet finalize | Actual terrain loss equals summed sediment credit in V-04 |
 | Define semantic change explicitly | Current model is serial in-place | Batched CPU oracle specification | Serial-vs-batched difference reported separately from CPU-vs-GPU error |

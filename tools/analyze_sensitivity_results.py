@@ -20,6 +20,12 @@ DEFAULTS = {
     "erosion_radius": 0.75,
 }
 
+# Parameters are stored as float32 by the simulator and emitted with enough
+# digits to round-trip that representation. Compare them to the documented
+# decimal defaults at a tolerance comfortably below any experimental change,
+# rather than treating normal float32 representation error as a second factor.
+PARAMETER_ABS_TOLERANCE = 1.0e-6
+
 REQUIRED = {
     "build_type", "width", "height", "terrain_seed", "simulation_seed",
     "update_steps", "max_droplets", "spawn_rate", *DEFAULTS.keys(),
@@ -63,14 +69,25 @@ def finite(row: dict[str, str], field: str, path: Path, line: int) -> float:
 
 def identify(parameters: dict[str, float]) -> tuple[str, str, float]:
     changes = [name for name, default in DEFAULTS.items()
-               if not math.isclose(parameters[name], default, rel_tol=0.0, abs_tol=1e-8)]
+               if not math.isclose(
+                   parameters[name],
+                   default,
+                   rel_tol=0.0,
+                   abs_tol=PARAMETER_ABS_TOLERANCE,
+               )]
     if not changes:
         return "baseline", "baseline", 1.0
     if len(changes) != 1:
         raise ValueError(f"Expected one changed parameter, found: {', '.join(changes)}")
     name = changes[0]
     value = parameters[name]
-    compact_name = name.removesuffix("_factor").removesuffix("_rate").removesuffix("_radius")
+    compact_name = {
+        "capacity_factor": "capacity",
+        "erosion_rate": "erosion",
+        "deposition_rate": "deposition",
+        "evaporation_rate": "evaporation",
+        "erosion_radius": "radius",
+    }[name]
     return f"{compact_name}={value:g}", name, value
 
 
@@ -235,4 +252,3 @@ def main() -> int:
 
 if __name__ == "__main__":
     raise SystemExit(main())
-

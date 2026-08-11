@@ -6,7 +6,10 @@ This document maps the supplied COMP5200M marking guidance to evidence that is
 actually present in this repository. It is an evidence-readiness audit, not a
 prediction of the examiner's mark. The numerical estimates below answer a narrower
 question: *how complete and defensible is the present evidence package for each
-major rubric category?* They must not be added together or quoted as marks.
+major rubric category?* They are not marks and must not be arithmetically summed
+as if they were marks. Where a rubric-weighted completeness indicator is reported,
+it is labelled explicitly as an internal evidence-coverage measure, not a predicted
+degree mark.
 
 The audit distinguishes four states:
 
@@ -24,46 +27,47 @@ working copy and may move as the project is edited.
 
 ### Evidence boundary
 
-The repository now contains a retained formal experiment package at
-`results/formal_20260811_r1`. It includes exact commands and contemporaneous
-environment capture, SHA-256 hashes for the raw evidence inputs, 30 Release rows
-for the interactive CPU solver, 70 Release rows for seven matched CPU/GPU
-configurations, generated summary CSV/Markdown, and visually checked SVG/PNG
-figures. Every configuration used two discarded warm-ups and ten measured
-repetitions. The retained Debug and Release CTest logs each show all three
-registered tests passing.
+The accepted formal package is `results/formal_20260811_r2`; r1 is retained only
+as a superseded pilot and must not be pooled with final timings. The r2 package is
+bound to Git revision `e8f27b5e250083988700985d7c61493869bcc9f1` through a
+two-phase provenance freeze. It records exact commands and environment, source,
+analysis-script, executable and SPIR-V hashes, 30 interactive CPU rows, 110
+one-factor sensitivity rows and 90 matched CPU/GPU rows. Every configuration used
+two discarded warm-ups and ten measured repetitions. Final manifest verification
+reports RAW 27/27, ARTIFACT 62/62, ANALYSIS_SOURCE 4/4 and BINARY 10/10 matches.
 
-The first retained renderer validation run exposed illegal presentation-semaphore
-reuse. Its log is preserved as an audit trail. After the semaphore was indexed by
-the acquired swapchain image, a reproducible 240-frame Debug run exited normally
-with zero validation-error matches in
-`results/formal_20260811_r1/logs/renderer_validation_final/`. This log validates
-the interactive renderer run. The headless compute benchmark is supported by
-successful Vulkan API execution, timestamp/readback and numerical gates; no
-separate retained validation-layer log for that compute executable is claimed.
+Debug CTest passes 4/4 tests, including an explicit headless compute validation
+test with `0` errors and `0` warnings; Release passes 3/3. The final renderer smoke
+runs 240 frames, exits `0` and records zero validation-error matches. An installed
+GPU benchmark also verifies for two repetitions without an explicit shader path,
+and the installed Release renderer completes a 60-frame resource-layout smoke.
+The 40-column paired schema records every solver parameter plus CPU/GPU height and
+droplet hashes; all four hash classes are stable across ten repetitions in all
+nine paired files. A representative 128 x 128 field export retains all 16,384
+cells and supports spatial difference plots.
 
-The evidence remains bounded. The paired matrix uses one work-stream seed and one
-machine, the raw hashes do not identify a durable source revision or final height
-field, and power/thermal/background-load state is not retained. No claim in this
-matrix relies on invented search counts, retrospective project history or human
-evaluation.
+The evidence remains bounded. The paired matrix uses three seeds only at one
+workload and one machine; paired material parameters are fixed, and temperature
+and background-load traces are not retained. The synthetic terrain is not ground
+truth. No claim in this matrix relies on invented search counts, retrospective
+project history or human evaluation.
 
 ## Executive readiness estimate
 
 | Rubric category | Weight in guidance | Evidence readiness | Confidence | Principal reason for the estimate |
 |---|---:|---:|---|---|
-| Background research | 30% | **82/100** | Medium-high | A focused search protocol, critical literature matrix and substantial related-work draft exist. A university-library rerun, exported result set, real screening counts and final reference-list integration remain outstanding. |
-| Methodology | 20% | **86/100** | Medium-high | Aim, RQs, requirements, architecture, predeclared metrics and a retained experiment package are explicit. Historical version-control evidence and a durable source revision for the captured run remain unavailable. |
-| Implementation and validation | 20% | **92/100** | High | CPU, renderer and deterministic Vulkan compute are implemented; Debug/Release CTest, seven paired configurations and a clean 240-frame renderer validation run are retained. Compute validation-layer capture and broader parameter/seed coverage remain. |
-| Results, evaluation and discussion | 20% | **87/100** | High | Immutable raw rows, environment/commands, grouped statistics, plots and an RQ-linked results/discussion chapter now exist. External validity, isolated-factor sensitivity and source/output hashes remain limited. |
-| Presentation | 10% | **82/100** | Medium-high | Background, methodology and results/discussion drafts, technical diagrams, tables and generated figures exist. The final assembled dissertation, checked cross-references, word count and module-template compliance remain student work. |
-| Competency in English | Pass/fail | **84/100 evidence readiness** | Medium-high | Existing English chapters are coherent and appropriately academic, but the pass/fail judgement applies to the final submitted dissertation. |
+| Background research | 30% | **84/100** | Medium-high | A focused search protocol, critical literature matrix and substantial related-work draft exist. A university-library rerun, exported result set, real screening counts and final reference-list integration remain outstanding. |
+| Methodology | 20% | **91/100** | High | Aim, RQs, requirements, architecture, predeclared gates, formal sensitivity/benchmark designs and two-phase provenance are explicit. Historical development evidence and student-authored plan-versus-actual reflection remain limited. |
+| Implementation and validation | 20% | **95/100** | High | CPU, renderer and deterministic Vulkan compute are implemented; Debug 4/4, Release 3/3, both Vulkan validation paths, installed benchmark smoke, nine paired configurations and stable output hashes are retained. Wider cross-device/parameter coverage remains. |
+| Results, evaluation and discussion | 20% | **94/100** | High | The package retains 230 formal rows, grouped statistics, a one-factor sensitivity study, full paired field evidence, provenance, publication-ready plots and an RQ-linked critical discussion. Generalization and physical validation remain bounded. |
+| Presentation | 10% | **87/100** | Medium-high | Background, methodology and results/discussion drafts, technical diagrams, evidence tables and six result figures exist. Final template assembly, checked cross-references, word count and declarations remain student work. |
+| Competency in English | Pass/fail | **86/100 evidence readiness** | Medium-high | Existing English chapters are coherent and appropriately academic, but the pass/fail judgement applies to the final submitted dissertation. |
 
 For calibration, `80–89` means that the repository offers strong, traceable
 evidence with bounded remaining actions; it does not mean that an 80–89 mark is
-likely. All major categories now exceed 80 evidence readiness, but final search,
-provenance, dissertation assembly and student understanding still affect the
-actual assessment.
+likely. All major categories exceed 80 evidence readiness, but the final search,
+dissertation assembly, individual reflection and student understanding still
+affect the actual assessment.
 
 ## 1. Background research (30%)
 
@@ -88,27 +92,27 @@ non-specialist opening would raise readiness above 90 without changing the code.
 | Rubric subcriterion | Concrete repository evidence | State and confidence | Evidence still required | Action that only the student can complete |
 |---|---|---|---|---|
 | Design is supported by clear justification. | `docs/report/METHODOLOGY_AND_DESIGN.md` justifies the artifact-centred method, single-layer height field, fixed ticks, explicit random work, mass ledger, per-frame graphics ownership and deterministic GPU baseline. `docs/technical/ALGORITHM_AND_ARCHITECTURE.md:9-449` supplies path/data-flow diagrams, equations, lifecycle sequence, timing boundaries and requirements-to-code-to-test traceability. Source evidence includes bilinear gradients (`src/terrain_erosion.cpp:194-207`), the CPU droplet transition (`src/terrain_erosion.cpp:334-389`), per-frame buffers (`src/vk_engine.h:124-131`) and the ordered compute shader (`shaders/erosion_deterministic.comp:1-270`). | **Demonstrated; high.** The important choices are justified by dependencies, validity and measurement boundaries. | Retain the equation/state-transition-to-code trace and sequence diagram in a concise final form so the report remains auditable without reproducing large source listings. | Verify that every design explanation matches the final submitted revision and be prepared to defend why the GPU baseline is ordered rather than parallel. |
-| Proper software management uses version control and standard good practice. | CMake presets define reproducible Debug/Release workflows (`CMakePresets.json`); targets are separated into CPU core, GPU backend, renderer and benchmarks (`src/CMakeLists.txt`, `benchmarks/CMakeLists.txt`); tests are registered with labels/timeouts; shader dependencies and runtime copying are explicit. `results/formal_20260811_r1/logs/ctest_debug.txt` and `ctest_release.txt` retain passing frozen-run checks, while `docs/methodology/PROJECT_MANAGEMENT.md:1-42` truthfully begins a prospective recovery log. | **Substantial; medium-high.** Standard engineering practice and retained verification are visible, but the available Git metadata does not provide defensible historical development evidence or a durable source identifier for r1. | Bind the final submitted results to a genuine source revision/archive checksum and continue recording decisions in legitimate commits. | Use real version-control commits from now on. Do not backfill invented dates, sprint activity or commit messages; disclose the missing earlier history if relevant. |
-| Data collection and preparation are appropriate where applicable. | The default terrain is generated from a fixed seed; strict P2/P5 input validation is implemented at `src/terrain_erosion.cpp:116-147` and tested at `src/terrain_erosion_tests.cpp:163-225`. `results/formal_20260811_r1/COMMANDS.txt`, `ENVIRONMENT.txt`, `HARDWARE_SUPPLEMENT.txt` and `RAW_SHA256.txt` retain inputs, execution context and raw-evidence integrity for 100 measured rows. | **Demonstrated for the declared experiment; high.** | Add a durable source/binary/shader identifier and final-field hash; repeat the paired matrix across additional seeds if making a domain-wide claim. | Record the source and licence of any non-generated height map and do not substitute an undocumented image during final capture. |
+| Proper software management uses version control and standard good practice. | CMake presets define reproducible Debug/Release workflows; targets are separated into CPU core, GPU backend, renderer and benchmarks; tests have labels/timeouts; shader dependencies and installation are explicit. `results/formal_20260811_r2` binds measurement source to Git `e8f27b5…`, preserves source/binary/SPIR-V/analysis hashes and retains passing Debug/Release checks. `docs/methodology/PROJECT_MANAGEMENT.md:1-42` truthfully begins a prospective recovery log. | **Demonstrated for final artifact control; medium-high for project history.** | Keep the final submitted revision aligned with r2 or rerun under a new identifier after result-affecting changes. | Continue genuine commits and write a personal plan-versus-actual reflection. Do not backfill invented dates, sprint activity or commit messages. |
+| Data collection and preparation are appropriate where applicable. | The default terrain is generated from a fixed seed; strict P2/P5 input validation is implemented at `src/terrain_erosion.cpp:116-147` and tested at `src/terrain_erosion_tests.cpp:163-225`. `results/formal_20260811_r2/COMMANDS.txt`, `ENVIRONMENT.txt`, `RAW_SHA256.txt`, `SOURCE_SHA256.txt`, `BINARY_SHA256.txt` and `PROVENANCE.md` retain input, execution and integrity evidence for 230 measured rows. | **Demonstrated for the declared experiment; high.** | Repeat paired model-parameter levels or additional terrain inputs only if making a broader domain claim. | Record the source and licence of any non-generated height map and do not substitute an undocumented image during final capture. |
 | Architecture is described schematically and textually where useful. | `docs/report/METHODOLOGY_AND_DESIGN.md` contains a CPU-interactive / paired-CPU-GPU / renderer / evidence data-flow diagram. `docs/technical/ALGORITHM_AND_ARCHITECTURE.md:9-449` distinguishes both CPU contracts and includes data-flow and fixed-tick lifecycle sequences. Module separation is visible in the CMake targets. | **Demonstrated; high.** | Number and cite the selected architecture/sequence figures from the final main text without overloading the chapter with implementation detail. | Inspect the rendered dissertation to ensure figures are legible and accessible in the required format. |
 | A project-management approach is explained where useful. | The supplied Gantt is compared against repository evidence in `docs/methodology/PROJECT_MANAGEMENT.md:5-15`; prospective increments I1–I7 have explicit exit gates at lines 17–27. | **Substantial; medium-high.** The recovery approach is candid, but it is not historical proof that the original plan was followed. | Maintain a real plan-versus-actual table from this point, recording scope decisions, risks, verification and remaining work. | Add genuine reflection on variance from the Gantt, including why evaluation and writing were delayed and how scope was controlled. |
 
 ### Methodology ceiling and route upward
 
-The experiment method has now been executed and retained, so the remaining
-methodological weakness is not lack of design or data: it is the absence of
-historical software-management evidence and a durable source identifier for the
-captured run. Honest prospective commits and a source/archive checksum in the
-final manifest would improve reproducibility. Inventing earlier process evidence
-would reduce credibility rather than repair the gap.
+The experiment method has been executed and bound to an identifiable revision,
+source tree, executables, shader and analysis tools. The principal methodological
+ceiling is now historical and personal: the repository cannot reconstruct earlier
+project-management activity or write the student's genuine plan-versus-actual
+reflection. Honest prospective commits and explicit disclosure are appropriate;
+inventing earlier process evidence would reduce credibility.
 
 ## 3. Implementation and validation (20%)
 
 | Rubric subcriterion | Concrete repository evidence | State and confidence | Evidence still required | Action that only the student can complete |
 |---|---|---|---|---|
-| The artifact is implemented and validated with appropriate testing. | The CPU solver implements validated input, gradient motion, speed/gravity, capacity, erosion, deposition, evaporation, termination and outflow (`src/terrain_erosion.cpp:116-147`, `194-207`, `263-411`). The renderer loads/falls back to terrain, renders terrain/droplets and exposes presets/parameters (`src/vk_engine.cpp:506-574`, `1010-1142`). A genuine Vulkan-compute path uploads state, dispatches, timestamps and reads back (`src/gpu_erosion.cpp:940-1201`; `shaders/erosion_deterministic.comp`). Debug/Release tests, 100 formal rows and the repaired 240-frame renderer smoke are retained under `results/formal_20260811_r1`. | **Demonstrated; high.** It is a substantial end-to-end artifact. The GPU implementation is a correctness baseline, not an optimized parallel solver. | Add a retained compute validation-layer run, broader seed/parameter/lifecycle coverage and a clean installed-tree log tied to the final source. | Capture representative application screenshots/video on the final supported machine and confirm that the submitted package starts without a developer working directory. |
+| The artifact is implemented and validated with appropriate testing. | The CPU solver implements validated input, gradient motion, speed/gravity, capacity, erosion, deposition, evaporation, termination and outflow (`src/terrain_erosion.cpp:116-147`, `194-207`, `263-411`). The renderer loads/falls back to terrain, renders terrain/droplets and exposes presets/parameters. A genuine Vulkan-compute path uploads state, dispatches, timestamps and reads back (`src/gpu_erosion.cpp`; `shaders/erosion_deterministic.comp`). r2 retains Debug 4/4, Release 3/3, compute validation with zero errors/warnings, a clean 240-frame renderer smoke, installed GPU verification, a 60-frame installed Release renderer smoke and 230 formal rows. | **Demonstrated; high.** It is a substantial end-to-end artifact. The GPU implementation is a correctness baseline, not an optimized parallel solver. | Broader paired parameter/device coverage, resize/minimize/restore stress and a clean-machine package check would extend, rather than establish, the present claim. | Capture representative application screenshots/video and verify the final submitted package on the intended assessment machine. |
 | Detailed implementation choices and their justifications are explained. | The model equations and ordering problem are explained in `docs/report/BACKGROUND_AND_RELATED_WORK.md`; the mass ledger, fixed-tick rationale, graphics ownership and timing boundaries are explained in `docs/report/METHODOLOGY_AND_DESIGN.md`. `docs/technical/ALGORITHM_AND_ARCHITECTURE.md:9-449` provides the detailed equation-to-code and CPU-reference-to-shader mapping, including termination, mass, timing and synchronization. `docs/technical/GPU_PARALLELISATION_ROADMAP.md:22-340` compares race-handling designs and gives staged acceptance gates. | **Demonstrated; high.** | Explain the two different CPU workload contracts in the final narrative rather than implying the interactive CPU path is the paired reference; keep the detailed mapping as an appendix/source for auditability. | Check every code excerpt and line link against the frozen revision and keep only technically significant excerpts in the dissertation. |
-| Unit tests, reproduction of known results, or equivalent validation are appropriate. | `src/terrain_erosion_tests.cpp:142-410` covers analytic sampling/procedural determinism, P2/P5 8/16-bit/CRLF and malformed input, parameter boundaries, frame partition, reset, dynamic-cap conservation, minimum terrain, outflow, finite/non-negative invariants and regression. The paired verifier enforces activity, lifecycle agreement, RMSE, maximum error, mass bounds and valid timestamp (`src/gpu_erosion_benchmark.cpp:313-341`). Retained Debug and Release CTest logs both pass 3/3; all 70 formal paired rows passed `--verify`. | **Demonstrated over the declared cases; high.** | Add explicit remaining lifecycle cases, executable-level final-field hashes, parameter extremes and multiple paired seeds. A benchmark smoke remains distinct from performance evidence. | Re-run and retain the final suite if the submitted source changes; investigate and disclose any excluded or failed configuration. |
+| Unit tests, reproduction of known results, or equivalent validation are appropriate. | `src/terrain_erosion_tests.cpp:142-410` covers analytic sampling/procedural determinism, P2/P5 8/16-bit/CRLF and malformed input, parameter boundaries, frame partition, reset, dynamic-cap conservation, minimum terrain, outflow, finite/non-negative invariants and regression. The paired verifier enforces activity, lifecycle agreement, RMSE, maximum error, mass bounds, timestamp validity and stable output hashes. Debug passes 4/4 and Release 3/3; all 90 formal paired rows pass `--verify`; a full representative field is retained. | **Demonstrated over the declared cases; high.** | Add explicit remaining lifecycle cases and cross paired parameters/devices only if claims expand. A benchmark smoke remains distinct from performance evidence. | Re-run and retain a new formal package if submitted result-affecting source changes; disclose excluded or failed configurations. |
 | Theoretical derivations or reproduction are used where appropriate. | Bilinear sampling, the droplet transition, lifecycle and mass-ledger equations are specified and mapped to code in `docs/technical/ALGORITHM_AND_ARCHITECTURE.md:59-295`; analytic plane/slope sampling is checked in `src/terrain_erosion_tests.cpp:142-160`. CPU/GPU bounded equivalence reproduces the same specified transition rather than a paper's result. | **Substantial; high.** This validates the software specification, not real geomorphology. | Consider one tiny hand-computable erosion/deposition transition. Do not claim reproduction of a published physical model unless it is actually performed. | Decide whether an external known-result reproduction is feasible and valuable; otherwise state clearly why software-invariant and cross-backend validation fit the bounded aim. |
 | The implementation demonstrates appropriate technical challenge and complexity (band-descriptor evidence). | The project combines Vulkan 1.3 rendering, synchronization, dynamic per-frame data, compute descriptors/buffers, timestamps/readback, a deterministic matched CPU reference, numerical comparison, strict I/O and reproducible benchmark tooling. | **Demonstrated; high.** | The final report should focus on ordering, synchronization, mass accounting and experimental comparability rather than treating boilerplate Vulkan initialization as the contribution. | Be able to explain and defend the full path, including limitations and any AI-assisted changes, in the demonstration or assessment. |
 
@@ -116,28 +120,30 @@ would reduce credibility rather than repair the gap.
 
 The repository supports an evidence-based claim that both a CPU interactive
 solver and a genuine deterministic Vulkan-compute reference exist, with retained
-cross-configuration numerical evidence and a clean renderer validation smoke. It
-does not support the stronger claim that the GPU algorithm is parallel or
-accelerated. Compute validation-layer capture, clean-package evidence, more seeds
-and explicit output/source hashes are the remaining implementation-side controls.
+cross-configuration numerical evidence, stable per-backend output hashes, clean
+compute and renderer validation, and installed benchmark/application smokes. It does not
+support the stronger claim that the GPU algorithm is parallel or accelerated.
+More paired parameter/device coverage, window-state stress and clean-machine
+deployment evidence are extensions, not missing proof of the bounded implementation.
 
 ## 4. Results, evaluation and discussion (20%)
 
 | Rubric subcriterion | Concrete repository evidence | State and confidence | Evidence still required | Action that only the student can complete |
 |---|---|---|---|---|
-| An appropriate technical and/or user evaluation is conducted. | `results/formal_20260811_r1` retains 30 interactive CPU rows and 70 matched CPU/GPU rows in Release, all with two warm-ups and `n=10`; exact commands, environment, raw hashes, summaries and plots are present. Debug/Release CTest and the final renderer validation smoke are retained. `docs/report/RESULTS_AND_DISCUSSION.md` interprets the evidence. | **Demonstrated for a bounded technical study; high.** A user study is not required by the current RQs. | Extend paired evaluation to multiple seeds/parameters and add final-field/difference artifacts if claiming broad numerical equivalence or terrain character. | Preserve the negative result, disclose the single-machine/single-seed boundary, and do not add retrospective user responses. |
+| An appropriate technical and/or user evaluation is conducted. | `results/formal_20260811_r2` retains 30 interactive CPU, 110 sensitivity and 90 matched CPU/GPU Release rows, all with two warm-ups and `n=10`; exact commands, environment, layered hashes, summaries, full representative field and plots are present. Debug/Release CTest, compute validation, renderer validation and installed smoke are retained. `docs/report/RESULTS_AND_DISCUSSION.md` interprets the evidence. | **Demonstrated for a bounded technical study; high.** A user study is not required by the current RQs. | Cross more paired seeds/parameters/devices only if claiming broad equivalence or performance generality. | Preserve the negative result, disclose the single-machine boundary, and do not add retrospective user responses. |
 | Results are related directly to the aim, motivation and goals. | RQ1–RQ4 are defined at `docs/methodology/REQUIREMENTS_AND_RISKS.md:10-15`. `docs/report/RESULTS_AND_DISCUSSION.md` answers each RQ from named raw/summary/log artifacts and separates the interactive CPU scaling contract from the paired CPU/GPU contract. | **Demonstrated; high.** | Carry the same RQ labels, sample counts and source-artifact references into the assembled dissertation and Conclusion. | Review and defend each interpretation in the student's own words; retain null and negative outcomes. |
-| Quantified outcomes, conclusions and future work are presented. | Across seven paired configurations, grouped median CPU/GPU kernel ratios are `0.1610x–0.1755x`; none exceeds parity. Largest RMSE is `1.15516e-4`, maximum height difference `0.00315666`, and paired maximum absolute mass error `0.00127359` (`results/formal_20260811_r1/analysis/SUMMARY.md`). Interactive CPU median time rises from `7.037` to `239.984 ms` across the combined workload matrix, with maximum relative mass error `8.98e-9` (`analysis/CPU_SUMMARY.md`). Future work is prioritized in the results chapter and GPU roadmap. | **Demonstrated; high.** The GPU result is a measured slowdown for the ordered baseline, not acceleration. | Add multi-seed/parameter sensitivity, field/difference hashes and any superseding run tied to the final source revision. | Ensure the final text never generalizes this laptop result to optimized parallel GPU erosion or other hardware. |
-| Optional performance, complexity and accuracy analysis is appropriate to the artifact. | `analysis/summary.csv` reports mean/median/sample SD/min/max for CPU and GPU kernel/end-to-end timings, ratios and numerical errors. `analysis/cpu_summary.csv` reports CPU scaling, throughput, variability and mass error. Generated `cpu_scaling`, `kernel_times` and `kernel_speedup` SVG/PNG figures are retained. | **Demonstrated for the declared matrix; high.** | Isolate resolution from droplet workload in a future factorial/sensitivity study; retain power/thermal/background-load state; add a second device only if available. | Report `CPU/GPU < 1` as slowdown and keep timing-boundary definitions beside every table/figure. |
+| Quantified outcomes, conclusions and future work are presented. | Across nine paired configurations, grouped median CPU/GPU kernel ratios are `0.050x–0.065x`; none reaches parity. Largest RMSE is `1.15516e-4`, maximum height difference `0.00315666`, and paired maximum absolute mass error `0.00127359`. Interactive CPU median time rises from `2.947` to `106.531 ms`, with maximum relative mass error `8.980e-9`. The representative field has RMSE `1.8957885e-6` and maximum difference `8.6784363e-5`. | **Demonstrated; high.** The GPU result is a measured 15.5–20.2x slowdown for the ordered baseline, not acceleration. | Broaden paired factors or hardware only for a broader claim; the present conclusion is complete within its boundary. | Ensure the final text never generalizes this laptop result to optimized parallel GPU erosion or other hardware. |
+| Optional performance, complexity and accuracy analysis is appropriate to the artifact. | r2 summaries report mean/median/sample SD/min/max for CPU and GPU timing, ratios and numerical error. CPU scaling reports throughput and mass error. The one-factor study quantifies material-flow sensitivity; full-field analysis reports RMSE, MAE, signed error, maximum location and spatial plots. Six publication-ready SVG/PNG result figures are retained. | **Demonstrated for the declared matrix; high.** | Isolate resolution from droplet workload and record thermal/background traces in a future factorial study; add a second device only if available. | Report `CPU/GPU < 1` as slowdown and keep timing-boundary definitions beside every table/figure. |
 | Optional user questionnaires or other human evaluation are handled appropriately. | No questionnaire, participant data or user-evaluation claim exists. This is consistent with an artifact-centred technical evaluation. | **Not applicable under current RQs; high.** | None unless the final dissertation makes claims about usability, artist preference or perceived realism. | If such claims are added, obtain the required ethics approval/consent and define sampling/analysis prospectively. Do not create retrospective responses. |
 | Optional model-versus-theory or known-result comparison is appropriately scoped. | The project compares matched CPU/GPU implementations of its own declared transition and explicitly excludes predictive geomorphology. Literature is used to justify scope and alternatives, not as incompatible timing ground truth. | **Substantial; high.** | Discuss why cross-paper speed numbers and visual examples are not directly comparable; include a tiny analytic/local test if space permits. | Do not claim physical accuracy or terrain realism without an independently designed perceptual or geomorphological validation study. |
 
 ### Results ceiling and route upward
 
-Formal runs, immutable raw data, reproducible summaries/plots and RQ-linked
-interpretation now exist. The remaining ceiling is external and construct
-validity: one paired seed and machine, combined rather than isolated CPU scaling
-factors, no retained final fields/difference maps, no source revision identifier,
+Formal runs, immutable raw data, two-phase provenance, sensitivity evidence,
+stable output hashes, a representative full field, reproducible summaries/plots
+and RQ-linked interpretation now exist. The remaining ceiling is external and
+construct validity: one machine, only one workload crossed with three seeds,
+fixed paired model parameters, combined rather than isolated CPU scaling factors,
 and no evidence of physical realism or usability. These boundaries must remain in
 the final Discussion.
 
@@ -147,7 +153,7 @@ the final Discussion.
 |---|---|---|---|---|
 | Writing is clear, concise and precise. | `docs/report/BACKGROUND_AND_RELATED_WORK.md`, `METHODOLOGY_AND_DESIGN.md` and `RESULTS_AND_DISCUSSION.md` use explicit scope, equations, quantitative evidence and controlled terminology. `REPORT_ASSEMBLY_GUIDE.md` provides writing controls. | **Substantial; high.** Repository chapters are polished, but the assembled dissertation cannot yet be assessed. | Remove repetition during assembly; give every paragraph one clear function; define all notation and acronyms. | Perform a final read-through of the complete document and ensure the prose accurately reflects the student's understanding. |
 | Suitable technical and academic language is used. | The drafts distinguish “represented solid-mass conservation”, “visual heuristic”, “deterministic GPU correctness baseline”, kernel time and end-to-end time. | **Demonstrated in drafts; high.** | Apply the same terminology consistently to Results, Discussion, captions and Conclusion. | Ensure required first-person/voice conventions and reference style match the module guidance. |
-| Figures, tables and appendices are effective and cited from the main text. | Architecture/sequence diagrams and evidence tables exist. The retained formal package contains visually checked CPU scaling, kernel-time and kernel-ratio SVG/PNG figures, which are cited and interpreted in `docs/report/RESULTS_AND_DISCUSSION.md`. | **Substantial; high.** | Add final numbering/cross-references during assembly and, if field export is added, a before/final/difference figure. Put exact commands/full parameters in an appendix. | Check all rendered figures at final size for legibility, units, colour accessibility and accurate captions. |
+| Figures, tables and appendices are effective and cited from the main text. | Architecture/sequence diagrams and evidence tables exist. r2 contains visually checked CPU scaling, kernel-time, kernel-ratio, sensitivity, field-difference and cross-section SVG/PNG figures, all cited and interpreted in `docs/report/RESULTS_AND_DISCUSSION.md`. | **Demonstrated in chapter drafts; high.** | Add final numbering/cross-references during assembly and put exact commands/full parameters in an appendix. | Check all rendered figures at final size for legibility, units, colour accessibility and accurate captions. |
 | The required structure and length are satisfied. | `docs/report/REPORT_ASSEMBLY_GUIDE.md` maps Introduction through Appendices to repository evidence. | **Planned; high.** The final dissertation, cover/declaration pages and word count are absent. | Assemble the report, resolve every placeholder/link, generate the bibliography, and run a cross-reference/word-count check. | Confirm the current official template, word limit, required declarations, submission/archive format and deadline with the module materials. |
 
 ## 6. Competency in English (pass/fail)
@@ -168,16 +174,16 @@ dissertation can receive the pass/fail English judgement.
 | Planned phase/task | Current evidence | Current status | Completion evidence still needed |
 |---|---|---|---|
 | Theory / reading | Search protocol, critical literature matrix and related-work draft. | **Substantial.** | Final library rerun, exports/counts, verified bibliography and integrated chapter. |
-| Vulkan environment / base render pipeline | Vulkan 1.3 initialization, swapchain, rendering, ImGui and shader-build dependency in root/source CMake and `src/vk_engine.cpp`; final 240-frame Debug validation log exits 0 with zero error matches. | **Demonstrated for the retained renderer run.** | Clean installed-tree log and, separately, compute validation-layer capture. |
+| Vulkan environment / base render pipeline | Vulkan 1.3 initialization, swapchain, rendering, ImGui and shader-build dependency in root/source CMake and `src/vk_engine.cpp`; final 240-frame renderer and explicit headless compute validation logs both report zero errors; the installed Release renderer completes 60 frames. | **Demonstrated for both retained Vulkan paths and the installed layout.** | Optional resize/minimize/restore stress and a clean-machine package check. |
 | Height-map loader and rendering | Strict P2/P5 loader plus deterministic procedural fallback; fixture tests; terrain mesh generation. | **Demonstrated.** | Final input/hash metadata and representative screenshot. |
-| Droplet structure and random spawn | `DropletState`, fixed-seed generator, initial-seed reset and spawning inside the 60 Hz tick. | **Demonstrated.** | Retained repeatability hashes across independent process runs. |
+| Droplet structure and random spawn | `DropletState`, fixed-seed generator, initial-seed reset and spawning inside the 60 Hz tick; CPU and paired backend state hashes remain stable within every formal file. | **Demonstrated.** | Cross-build/device repeatability only if a portability claim is made. |
 | Gradient, gravity and velocity | Bilinear gradient at `src/terrain_erosion.cpp:194-207`; direction/speed update at lines 334-382. | **Demonstrated.** | Compact equation-to-code table and, optionally, one hand-computable transition test. |
-| Visual debugging of droplets | Active droplets are converted to geometry at `src/terrain_visualization.cpp:39-59`; UI shows active count, steps and mass diagnostics at `src/vk_engine.cpp:506-513`; retained 240-frame validation smoke is clean. | **Demonstrated technically.** | Purposeful screenshot/video and manual control checklist. |
-| Capacity, erosion and deposition | CPU transition at `src/terrain_erosion.cpp:368-379`; matched CPU/GPU transition in `src/gpu_erosion.cpp` and `shaders/erosion_deterministic.comp`. | **Demonstrated for the declared specification.** | Parameter sweep, difference images and explicit semantic comparison between interactive and paired paths. |
+| Visual debugging of droplets | Active droplets are converted to geometry at `src/terrain_visualization.cpp:39-59`; UI shows active count, steps and mass diagnostics at `src/vk_engine.cpp:522-524`; retained 240-frame validation smoke is clean. | **Demonstrated technically.** | Purposeful screenshot/video and manual control checklist. |
+| Capacity, erosion and deposition | CPU transition at `src/terrain_erosion.cpp:368-379`; matched CPU/GPU transition in `src/gpu_erosion.cpp` and `shaders/erosion_deterministic.comp`; 11-case one-factor sensitivity and a representative paired difference field are retained. | **Demonstrated for the declared specification.** | Factor interactions and paired parameter sweeps only if broader behaviour/equivalence claims are made. |
 | Lifecycle management and physical-model confirmation | Deposit/outflow termination, lifetime/water cutoff, cap conservation, reset, finite state and mass checks are implemented/tested. | **Substantial.** | Explicit tests for every termination reason and clearer wording that this confirms software invariants, not physical truth. |
-| GUI integration and parameter exposure | Three labelled presets, time/rain controls, erosion parameters and reproducible reset at `src/vk_engine.cpp:512-570`. | **Implemented.** | Documented screenshots and a short manual acceptance checklist. |
-| Parameter presets and CPU profiling baseline | Presets are labelled illustrative; 30 Release CPU rows across three combined workloads, grouped statistics and a scaling figure are retained. | **Formal baseline complete for the declared matrix.** | Isolated-factor sensitivity and additional seeds only if broader scaling claims are made. |
-| CPU versus GPU benchmark | Seven paired configurations produce 70 retained Release rows with timestamps, readback, `--verify`, environment, statistics and plots. Grouped median CPU/GPU kernel ratios are `0.1610x–0.1755x`, so every configuration is a slowdown. | **Formal deterministic-baseline study complete.** | Additional seeds/parameters/devices for broader generalization; no optimized parallel-GPU claim. |
+| GUI integration and parameter exposure | Three labelled presets, time/rain controls, erosion parameters and reproducible reset at `src/vk_engine.cpp:529-585`. | **Implemented.** | Documented screenshots and a short manual acceptance checklist. |
+| Parameter presets and CPU profiling baseline | Presets are labelled illustrative; 30 Release CPU workload rows plus 110 one-factor sensitivity rows, grouped statistics and two figures are retained. | **Formal baseline and sensitivity study complete for the declared matrix.** | Factorial/multi-terrain work only if broader causal claims are made. |
+| CPU versus GPU benchmark | Nine paired configurations produce 90 retained Release rows with timestamps, readback, `--verify`, complete parameters, stable CPU/GPU height/state hashes and plots. Grouped median CPU/GPU kernel ratios are `0.050x–0.065x`, so every configuration is a slowdown. | **Formal deterministic-baseline study complete.** | Additional crossed seeds/parameters/devices for broader generalization; no optimized parallel-GPU claim. |
 | Writing and finalisation | Background, methodology, results/discussion and technical chapters plus an assembly guide exist; generated result figures are retained. | **Substantial.** | Final Conclusion, integrated references/numbering, proofreading, word count, declarations and submission package. |
 
 ## 8. Claim gates
@@ -194,24 +200,31 @@ dissertation can receive the pass/fail English judgement.
 - A genuine Vulkan-compute erosion correctness baseline exists; it modifies and
   reads back terrain state and is compared with a matched deterministic CPU
   reference.
-- Retained Debug and Release CTest logs pass all three registered tests.
-- All 70 paired Release rows satisfy the predeclared numerical, lifecycle, mass
-  and timestamp gates for the seven declared configurations.
+- Retained Debug CTest passes 4/4 and Release CTest passes 3/3.
+- The headless compute validation run reports zero errors and warnings; the final
+  renderer completes 240 frames with zero validation-error matches.
+- All 90 paired Release rows satisfy the predeclared numerical, lifecycle, mass
+  and timestamp gates for nine declared configurations.
+- All nine paired files retain stable CPU and GPU height and droplet hashes across
+  ten repetitions; the 40-column schema records the complete solver profile.
 - On the declared RTX 5060 Laptop GPU system, the globally ordered GPU baseline is
   slower than its matched CPU reference: grouped median kernel ratios are
-  `0.1610x–0.1755x` (`CPU/GPU`), with no configuration above parity.
-- The repaired renderer completes a retained 240-frame Debug validation smoke with
-  exit code 0 and zero validation-error matches.
+  `0.050x–0.065x` (`CPU/GPU`), with no configuration above parity.
+- Eleven CPU sensitivity configurations show stable hashes and non-inert changes
+  in erosion, deposition and outflow; one full paired field supports spatial
+  difference analysis.
+- The measurement is bound to Git `e8f27b5…`, exact source, binaries, SPIR-V and
+  separately frozen analysis scripts; the installed GPU benchmark verifies and
+  the installed Release renderer completes a 60-frame smoke.
 
 ### Claims that require retained formal evidence
 
-- The retained r1 results correspond exactly to the final submitted source; a
-  durable source/archive identifier is still required, and any later code change
-  requires a superseding run.
-- CPU and GPU outputs agree beyond the tested seed-77, seven-configuration domain.
-- The headless compute executable is clean under Vulkan validation layers; its
-  present evidence is successful API execution plus numerical/readback gates.
-- The packaged artifact is reproducible on a clean supported environment.
+- CPU and GPU outputs agree beyond the tested nine-configuration domain or on
+  another compiler, driver or device.
+- Sensitivity effects generalize beyond the one synthetic terrain and one-factor
+  design, or demonstrate calibrated real-world material behaviour.
+- The interactive application, rather than the installed benchmark, is fully
+  portable across clean supported machines.
 
 ### Claims that must not be made from present evidence
 
@@ -229,9 +242,9 @@ dissertation can receive the pass/fail English judgement.
 | Priority | Closure action | Category impact | Completion gate | Owner |
 |---|---|---|---|---|
 | P0 | Complete the university-library literature update. | Background | Export, de-duplication record, actual screening counts, final matrix and bibliography. | Student with library access |
-| P0 | Bind or rerun formal evidence against the final source. | Methodology; implementation; results | Genuine commit/archive/binary/shader identifier; rerun only if code affecting results changed; retained r1 is not silently relabelled. | Student plus repository verification |
-| P1 | Close remaining validation/export gaps. | Implementation; results | Compute validation-layer log, clean installed-tree log, final field/hash, complete GPU parameter/source manifest and any superseding integrity hashes. | Repository coding plus student verification |
-| P1 | Extend only claims that need broader evidence. | Results | Multiple paired seeds/parameters or isolated-factor CPU study; otherwise keep conclusions explicitly bounded to r1. | Student/final hardware |
+| P0 | Keep result-affecting source aligned with r2. | Methodology; implementation; results | Benchmark/model/shader changes require a genuinely new run identifier. Post-run non-measurement hardening remains explicitly separated in `PROVENANCE.md` and is covered by fresh tests/logs. | Student plus repository verification |
+| P1 | Extend only claims that need broader evidence. | Results | Crossed paired seeds/parameters/devices or factorial/multi-terrain study; otherwise keep conclusions explicitly bounded to r2. | Student/final hardware |
+| P1 | Extend optional deployment evidence. | Implementation; presentation | Resize/minimize/restore and missing-resource tests, representative UI screenshots/checklist, and a clean-machine package check. | Student/final hardware |
 | P1 | Freeze honest software-management evidence. | Methodology | Real commit/tag identifier in each manifest; prospective decision/risk log; no invented history. | Student |
 | P1 | Resolve provenance and policy. | Background; methodology | Exact dependency releases/commits where recoverable, required licence notices, external input provenance, and AI declaration decision. | Student |
 | P2 | Assemble and proof the dissertation. | Presentation; English | Required structure, word limit, references, numbered/cited figures/tables, appendices, declarations and final PDF all checked. | Student |
@@ -239,7 +252,7 @@ dissertation can receive the pass/fail English judgement.
 Every major category now has at least 80 evidence readiness. This is still not a
 promise of an 80 mark: the examiner will judge originality, depth, accuracy,
 independence and the final argument, and the remaining source/search/provenance
-gaps must be disclosed rather than inferred away.
+limits must be disclosed rather than inferred away.
 
 ## 10. Evidence index
 
@@ -256,8 +269,8 @@ gaps must be disclosed rather than inferred away.
 | Paired verification and performance harness | `src/gpu_erosion_benchmark.cpp`; `benchmarks/CMakeLists.txt:10-73` |
 | Interactive renderer and GUI | `src/vk_engine.h`; `src/vk_engine.cpp`; `src/terrain_visualization.cpp` |
 | CPU performance harness and analysis | `benchmarks/cpu_benchmark.cpp`; `tools/summarize_benchmark.py` |
-| Formal raw results, environment, commands, hashes and test logs | `results/formal_20260811_r1/` |
-| Formal summaries and generated figures | `results/formal_20260811_r1/analysis/` |
+| Formal raw results, environment, commands, layered provenance and test logs | `results/formal_20260811_r2/` |
+| Formal summaries, field evidence and generated figures | `results/formal_20260811_r2/analysis/`; `results/formal_20260811_r2/heightfield_128_256_seed77.csv` |
 | RQ-linked interpretation | `docs/report/RESULTS_AND_DISCUSSION.md` |
 | Build, test, install and reproducibility instructions | `CMakeLists.txt`; `CMakePresets.json`; `README.md` |
 | Project management and provenance | `docs/methodology/PROJECT_MANAGEMENT.md`; `docs/THIRD_PARTY.md` |

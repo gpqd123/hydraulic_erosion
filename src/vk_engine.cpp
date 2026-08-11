@@ -169,30 +169,43 @@ void VulkanEngine::initBackgroundPipeline()
 
 	VK_CHECK(vkCreatePipelineLayout(device, &computeLayout, nullptr, &backgroundPipelineLayout));
 
-	VkShaderModule shader;
-	const std::filesystem::path shaderPath = executableResourcePath("shaders/background.comp.spv");
-	if (!vkutil::load_shader_module(shaderPath.string().c_str(), device, &shader))
-		throw std::runtime_error("Failed to load background.comp.spv");
+	VkShaderModule shader{VK_NULL_HANDLE};
+	try {
+		const std::filesystem::path shaderPath = executableResourcePath("shaders/background.comp.spv");
+		if (!vkutil::load_shader_module(shaderPath.string().c_str(), device, &shader))
+			throw std::runtime_error("Failed to load background.comp.spv");
 
-	VkPipelineShaderStageCreateInfo stageinfo{};
-	stageinfo.sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
-	stageinfo.pNext = nullptr;
-	stageinfo.stage = VK_SHADER_STAGE_COMPUTE_BIT;
-	stageinfo.module = shader;
-	stageinfo.pName = "main";
+		VkPipelineShaderStageCreateInfo stageinfo{};
+		stageinfo.sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
+		stageinfo.pNext = nullptr;
+		stageinfo.stage = VK_SHADER_STAGE_COMPUTE_BIT;
+		stageinfo.module = shader;
+		stageinfo.pName = "main";
 
-	VkComputePipelineCreateInfo computePipelineCreateInfo{};
-	computePipelineCreateInfo.sType = VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO;
-	computePipelineCreateInfo.pNext = nullptr;
-	computePipelineCreateInfo.layout = backgroundPipelineLayout;
-	computePipelineCreateInfo.stage = stageinfo;
+		VkComputePipelineCreateInfo computePipelineCreateInfo{};
+		computePipelineCreateInfo.sType = VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO;
+		computePipelineCreateInfo.pNext = nullptr;
+		computePipelineCreateInfo.layout = backgroundPipelineLayout;
+		computePipelineCreateInfo.stage = stageinfo;
 
-	VK_CHECK(vkCreateComputePipelines(device, VK_NULL_HANDLE, 1, &computePipelineCreateInfo, nullptr, &backgroundPipeline));
-	vkDestroyShaderModule(device, shader, nullptr);
-	mainDeletionQueue.push([&]() {
-		vkDestroyPipelineLayout(device, backgroundPipelineLayout, nullptr);
-		vkDestroyPipeline(device, backgroundPipeline, nullptr);
-		});
+		VK_CHECK(vkCreateComputePipelines(device, VK_NULL_HANDLE, 1,
+			&computePipelineCreateInfo, nullptr, &backgroundPipeline));
+		vkDestroyShaderModule(device, shader, nullptr);
+		shader = VK_NULL_HANDLE;
+		mainDeletionQueue.push([&]() {
+			vkDestroyPipeline(device, backgroundPipeline, nullptr);
+			vkDestroyPipelineLayout(device, backgroundPipelineLayout, nullptr);
+			});
+	} catch (...) {
+		if (shader != VK_NULL_HANDLE) vkDestroyShaderModule(device, shader, nullptr);
+		if (backgroundPipeline != VK_NULL_HANDLE)
+			vkDestroyPipeline(device, backgroundPipeline, nullptr);
+		if (backgroundPipelineLayout != VK_NULL_HANDLE)
+			vkDestroyPipelineLayout(device, backgroundPipelineLayout, nullptr);
+		backgroundPipeline = VK_NULL_HANDLE;
+		backgroundPipelineLayout = VK_NULL_HANDLE;
+		throw;
+	}
 }
 
 
@@ -1271,14 +1284,15 @@ void VulkanEngine::initDescriptors()
 
 void SimulationPipeline::build(VulkanEngine& engine)
 {
-	VkShaderModule fragmentShader;
-	const std::filesystem::path fragmentPath = executableResourcePath("shaders/terrain.frag.spv");
-	if (!vkutil::load_shader_module(fragmentPath.string().c_str(), engine.device, &fragmentShader))
-		throw std::runtime_error("Failed to load terrain.frag.spv");
-	VkShaderModule vertexShader;
-	const std::filesystem::path vertexPath = executableResourcePath("shaders/terrain.vert.spv");
-	if (!vkutil::load_shader_module(vertexPath.string().c_str(), engine.device, &vertexShader))
-		throw std::runtime_error("Failed to load terrain.vert.spv");
+	VkShaderModule fragmentShader{VK_NULL_HANDLE};
+	VkShaderModule vertexShader{VK_NULL_HANDLE};
+	try {
+		const std::filesystem::path fragmentPath = executableResourcePath("shaders/terrain.frag.spv");
+		if (!vkutil::load_shader_module(fragmentPath.string().c_str(), engine.device, &fragmentShader))
+			throw std::runtime_error("Failed to load terrain.frag.spv");
+		const std::filesystem::path vertexPath = executableResourcePath("shaders/terrain.vert.spv");
+		if (!vkutil::load_shader_module(vertexPath.string().c_str(), engine.device, &vertexShader))
+			throw std::runtime_error("Failed to load terrain.vert.spv");
 
 	VkPushConstantRange matrixRange{};
 	matrixRange.offset = 0;
@@ -1291,7 +1305,7 @@ void SimulationPipeline::build(VulkanEngine& engine)
 	mesh_layout_info.pPushConstantRanges = &matrixRange;
 	mesh_layout_info.pushConstantRangeCount = 1;
 
-	VK_CHECK(vkCreatePipelineLayout(engine.device, &mesh_layout_info, nullptr, &layout));
+		VK_CHECK(vkCreatePipelineLayout(engine.device, &mesh_layout_info, nullptr, &layout));
 
 
 
@@ -1319,13 +1333,28 @@ void SimulationPipeline::build(VulkanEngine& engine)
 	pipelineBuilder._pipelineLayout = layout;
 
 
-	pipeline = pipelineBuilder.build_pipeline(engine.device);
-	vkDestroyShaderModule(engine.device, fragmentShader, nullptr);
-	vkDestroyShaderModule(engine.device, vertexShader, nullptr);
+		pipeline = pipelineBuilder.build_pipeline(engine.device);
+		vkDestroyShaderModule(engine.device, fragmentShader, nullptr);
+		fragmentShader = VK_NULL_HANDLE;
+		vkDestroyShaderModule(engine.device, vertexShader, nullptr);
+		vertexShader = VK_NULL_HANDLE;
+	} catch (...) {
+		if (vertexShader != VK_NULL_HANDLE)
+			vkDestroyShaderModule(engine.device, vertexShader, nullptr);
+		if (fragmentShader != VK_NULL_HANDLE)
+			vkDestroyShaderModule(engine.device, fragmentShader, nullptr);
+		if (pipeline != VK_NULL_HANDLE) vkDestroyPipeline(engine.device, pipeline, nullptr);
+		if (layout != VK_NULL_HANDLE) vkDestroyPipelineLayout(engine.device, layout, nullptr);
+		pipeline = VK_NULL_HANDLE;
+		layout = VK_NULL_HANDLE;
+		throw;
+	}
 }
 
 void SimulationPipeline::destroy(VkDevice device)
 {
 	vkDestroyPipeline(device, pipeline, nullptr);
 	vkDestroyPipelineLayout(device, layout, nullptr);
+	pipeline = VK_NULL_HANDLE;
+	layout = VK_NULL_HANDLE;
 }

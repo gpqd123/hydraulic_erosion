@@ -1,5 +1,11 @@
 # Formal experiment artifact — 2026-08-11
 
+> **Superseded pilot.** Retained as an honest audit trail, including the renderer
+> validation failure that led to the image-indexed semaphore fix. The final
+> submission evidence is [`../formal_20260811_r2/`](../formal_20260811_r2/),
+> whose schema records complete parameters and stable output hashes. Do not mix
+> r1 and r2 timing rows in one analysis.
+
 Status: completed Release experiment; all benchmark invocations returned success
 and every deterministic CPU/GPU run passed `--verify`.
 
@@ -58,4 +64,3 @@ oracle. Its slowdown is an expected empirical design result, not evidence that
 parallel GPU erosion is generally slower than CPU erosion. The 32x32 case has the
 largest CPU/GPU height difference; it remains inside the predeclared verification
 tolerance and is reported rather than omitted.
-

@@ -2,7 +2,7 @@
 
 A deterministic droplet-based hydraulic erosion project with a CPU simulator, Vulkan 1.3 renderer, ImGui controls, a deterministic Vulkan compute correctness baseline, and reusable CPU/GPU benchmark executables.
 
-`erosion_gpu_benchmark` now performs a paired deterministic CPU-reference/GPU comparison and `--verify` enforces numerical, lifecycle, mass, timestamp, and non-inert-output checks. It is intentionally a globally ordered correctness baseline, not an optimized parallel algorithm. An exploratory run reported roughly `0.58x` kernel speedup (CPU time divided by GPU time), which means the GPU baseline was slower, not accelerated. Do not turn that observation into a final performance claim until the raw experiment matrix in [docs/BENCHMARK_PROTOCOL.md](docs/BENCHMARK_PROTOCOL.md) has been run and retained.
+`erosion_gpu_benchmark` performs a paired deterministic CPU-reference/GPU comparison and `--verify` enforces numerical, lifecycle, mass, timestamp, non-inert-output, and within-backend hash-repeatability checks. It is intentionally a globally ordered correctness baseline, not an optimized parallel algorithm. The accepted formal evidence is [`results/formal_20260811_r2`](results/formal_20260811_r2) at Git revision `e8f27b5`: across 9 configurations and 90 rows, median `CPU/GPU` kernel ratios were `0.050x–0.065x` (0/9 accelerated), so this serial GPU baseline was approximately 15.5–20.2 times slower than its matched CPU reference. This negative result must not be generalized to a future parallel solver.
 
 ## Requirements
 
@@ -124,7 +124,8 @@ $gpuBench = Resolve-Path .\build\vs2022\runtime\bin\Release
   --repetitions 10 `
   --verify `
   --shader "$gpuBench\shaders\erosion_deterministic.comp.spv" `
-  --csv .\build\results\gpu_64.csv
+  --csv .\build\results\gpu_64.csv `
+  --field-csv .\build\results\gpu_64_field.csv
 ```
 
 The executable also finds `shaders/erosion_deterministic.comp.spv` when launched with its executable directory as the working directory. Passing `--shader` is preferred for automated evidence because it makes the exact binary unambiguous.
@@ -135,9 +136,23 @@ The executable also finds `shaders/erosion_deterministic.comp.spv` when launched
 - activated droplets, executed droplet steps, erosion, and a changed heightfield;
 - identical CPU/GPU activated-droplet and lifecycle-step counts;
 - heightfield RMSE no greater than `1e-3` and maximum absolute difference no greater than `1e-2`;
-- CPU and GPU solid-mass error within `max(0.01, |initial mass| × 2e-7)`.
+- CPU and GPU solid-mass error within `max(0.01, |initial mass| × 2e-7)`; and
+- stable CPU and GPU height/state FNV-1a-64 hashes across measured repetitions within each backend.
 
-The CSV separates CPU compute time, GPU timestamp kernel time, and both end-to-end times. Its `kernel_speedup` and `end_to_end_speedup` fields are `CPU/GPU`; values below `1.0` mean the GPU path is slower. The currently observed approximately `0.58x` kernel result is therefore a useful negative baseline demonstrating correctness and profiling discipline, not optimized GPU acceleration.
+The exact 40-column CSV separates CPU compute time, GPU timestamp kernel time, and both end-to-end times; it also records the fixed step, computed spawn policy/rate, every solver parameter, hash algorithm, and four final height/state hashes. Its `kernel_speedup` and `end_to_end_speedup` fields are `CPU/GPU`; values below `1.0` mean the GPU path is slower. `--field-csv` optionally exports the final measured repetition as `x,y,initial_height,cpu_height,gpu_height,gpu_minus_cpu` after all timed intervals. `--validation` explicitly enables `VK_LAYER_KHRONOS_validation` and `VK_EXT_debug_utils`; use it for Debug correctness checks, never Release timing.
+
+## Accepted formal evidence and analysis
+
+[`results/formal_20260811_r2/README.md`](results/formal_20260811_r2/README.md) is the accepted final retained run and supersedes r1. It contains 30 interactive CPU scaling rows, 110 one-factor sensitivity rows, 90 paired GPU rows, raw hashes, environment/command manifests, a representative field export, and generated figures. The paired matrix observed maximum height RMSE `1.15516e-4`, maximum absolute height difference `0.00315666`, and maximum absolute represented solid-mass error `0.00127359`. The representative 128×128/256-droplet field had RMSE `1.8957885e-6` and maximum absolute difference `8.6784363e-5`.
+
+The retained correctness evidence records Debug CTest 4/4, Release CTest 3/3, compute validation `0 error(s), 0 warning(s)`, a 240-frame renderer run with zero validation errors, and successful execution from the installed runtime tree. Regenerate the four analyses with:
+
+```powershell
+python tools\analyze_gpu_results.py results\formal_20260811_r2 --output-dir results\formal_20260811_r2\analysis
+python tools\analyze_cpu_results.py results\formal_20260811_r2 --output-dir results\formal_20260811_r2\analysis
+python tools\analyze_sensitivity_results.py results\formal_20260811_r2 --output-dir results\formal_20260811_r2\analysis
+python tools\analyze_field_comparison.py results\formal_20260811_r2\heightfield_128_256_seed77.csv --output-dir results\formal_20260811_r2\analysis
+```
 
 ## Install a runnable tree
 
@@ -188,12 +203,15 @@ Before recording results:
 ## Known scope and limitations
 
 - The CPU benchmark and paired GPU benchmark exercise different CPU implementations/workload contracts; CPU/GPU speedup must come from the paired measurements inside `erosion_gpu_benchmark`, not by dividing unrelated CSV rows.
-- The GPU implementation is a deterministic, globally ordered correctness baseline. Its exploratory approximately `0.58x` kernel speedup is negative and must not be described as acceleration.
-- No final performance conclusion is supported until the full controlled matrix, repetitions, raw CSV, hardware metadata, and statistical summary are retained.
+- The GPU implementation is a deterministic, globally ordered correctness baseline. The retained `0.050x–0.065x` kernel ratios are an honest slowdown for this serial design on one laptop, not evidence against parallel GPU erosion generally.
+- The r2 result is final for the declared revision, machine, workload matrix, and timing boundaries only; it is not a cross-device or physical-validity claim.
 - The supplied CMake preset targets Windows/Visual Studio 2022 only, although much of the CMake and benchmark code is portable.
 - Renderer shader/heightmap lookup is executable-relative first; the GPU CLI additionally supports explicit `--shader` for automation.
-- Renderer validation layers are enabled in Debug and disabled in Release through `NDEBUG`. Performance evidence must use Release.
+- Renderer validation layers and the benchmark's opt-in `--validation` mode are correctness tools. Performance evidence uses Release with validation disabled.
 - Benchmark CSV is evidence infrastructure, not an automatic scientific conclusion; control thermals, background load, and hardware configuration.
 - The project does not yet declare a repository-level redistribution license. Third-party licences still apply independently.
 
-The Chinese rubric-oriented gap analysis is in [docs/COMP5200M_PROJECT_ASSESSMENT_ZH.md](docs/COMP5200M_PROJECT_ASSESSMENT_ZH.md).
+The current Chinese rubric-oriented evaluation is
+[docs/COMP5200M_FINAL_EVALUATION_ZH.md](docs/COMP5200M_FINAL_EVALUATION_ZH.md).
+The earlier [baseline assessment](docs/COMP5200M_PROJECT_ASSESSMENT_ZH.md) is
+retained only to show what changed.

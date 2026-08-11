@@ -1,0 +1,9 @@
+Renderer validation smoke
+Start (ISO 8601): 2026-08-11T20:59:29.0402784+01:00
+End (ISO 8601): 2026-08-11T20:59:32.8730137+01:00
+Executable: D:\code\vulkan\hydraulic_erosion\build\vs2022\runtime\bin\Debug\hydraulic_erosion.exe
+Working directory: D:\code\vulkan\hydraulic_erosion\build\vs2022\runtime\bin\Debug
+Requested frames: 240
+Exit code: 0
+Validation error matches: 0
+Acceptance: exit code 0 and zero validation error matches

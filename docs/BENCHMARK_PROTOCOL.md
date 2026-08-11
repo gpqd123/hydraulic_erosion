@@ -10,6 +10,8 @@ This protocol separates three questions that must not be conflated:
 
 The Vulkan renderer is outside the erosion timing intervals. Rendering a CPU-generated terrain does not constitute GPU erosion; the separate `erosion_gpu_benchmark` executable dispatches the deterministic compute shader.
 
+The accepted execution environment is Vulkan 1.3 or newer; the erosion compute shader is compiled for Vulkan 1.3 / SPIR-V 1.6. The final retained application of this protocol is [`../results/formal_20260811_r2`](../results/formal_20260811_r2), bound to Git revision `e8f27b5`.
+
 ## Controlled inputs
 
 Record and hold constant:
@@ -87,7 +89,8 @@ $gpuBench = Resolve-Path .\build\vs2022\runtime\bin\Release
   --size 64 --droplets 64 --steps 120 --seed 1 `
   --warmup 1 --repetitions 10 --verify `
   --shader "$gpuBench\shaders\erosion_deterministic.comp.spv" `
-  --csv .\build\results\gpu_64.csv
+  --csv .\build\results\gpu_64.csv `
+  --field-csv .\build\results\gpu_64_field.csv
 ```
 
 The benchmark generates one shared droplet work stream, then runs the deterministic CPU reference and GPU implementation against identical initial height data. `--verify` rejects the run unless:
@@ -96,11 +99,14 @@ The benchmark generates one shared droplet work stream, then runs the determinis
 - droplets activate, lifecycle steps execute, erosion is positive, and GPU output is non-inert;
 - activated-droplet and lifecycle-step counts match exactly;
 - height RMSE is at most `1e-3` and maximum absolute difference is at most `1e-2`;
-- absolute CPU and GPU solid-mass errors are at most `max(0.01, |initial mass| × 2e-7)`.
+- absolute CPU and GPU solid-mass errors are at most `max(0.01, |initial mass| × 2e-7)`; and
+- CPU and GPU height/state FNV-1a-64 hashes remain stable across measured repetitions within each backend. CPU and GPU hashes need not equal each other.
 
-This check establishes bounded equivalence for the selected case; it is not a complete parameter sweep and its timing is not a final benchmark result.
+The main output uses an exact 40-column schema containing both timing boundaries, complete solver parameters, fixed step, computed spawn policy/rate, accuracy/mass metrics, the named hash algorithm, and four final output hashes. `--field-csv` writes the last measured field after timing for spatial difference analysis.
 
-The renderer enables Vulkan validation layers in Debug and disables them in Release through `NDEBUG`. Use Debug for development diagnostics and Release for all reported performance measurements.
+The renderer enables validation layers in Debug and disables them in Release through `NDEBUG`. The benchmark separately supports opt-in `--validation`, which checks availability of `VK_LAYER_KHRONOS_validation` and `VK_EXT_debug_utils`, reports messages, and makes `--verify --validation` fail on any validation error. Use Debug validation separately and Release without validation for all reported performance measurements.
+
+The retained r2 evidence records compute validation `0 error(s), 0 warning(s)`, a 240-frame renderer validation smoke with zero errors, Debug CTest 4/4, Release CTest 3/3, and a successful installed-tree GPU verification run.
 
 ## CPU/GPU comparison requirements
 
@@ -120,7 +126,9 @@ Use warm-up dispatches before measurement. Read timestamp queries only after the
 
 Validate CPU/GPU output with quantitative metrics such as heightfield RMSE/MAE, maximum absolute difference, mass error, and aggregate eroded/deposited material. Include representative difference images in the report.
 
-The speedup fields emitted by `erosion_gpu_benchmark` are defined as `CPU/GPU`. A value below `1.0` means the GPU is slower. One exploratory run produced approximately `0.58x` kernel speedup, so the present globally ordered GPU implementation is a negative correctness baseline rather than optimized acceleration. Do not generalize that observation until the full controlled matrix and raw CSV are available. The scientifically useful result at this stage is that a deterministic GPU path can be timed and checked against its paired CPU semantics; optimization remains future work.
+The speedup fields emitted by `erosion_gpu_benchmark` are defined as `CPU/GPU`. A value below `1.0` means the GPU is slower. In the retained r2 matrix, all 9 configurations (90 rows) had median kernel ratios below parity: `0.050x–0.065x`, equivalent to the serial GPU baseline being approximately 15.5–20.2 times slower than its matched CPU reference on the declared laptop. Zero of nine configurations accelerated. This is a final negative result for the globally ordered correctness baseline, not a claim about a future parallel kernel or other hardware.
+
+Across that matrix, the largest height RMSE was `1.15516e-4`, largest maximum absolute height difference `0.00315666`, and largest absolute represented solid-mass error `0.00127359`. The representative field export had RMSE `1.8957885e-6` and maximum difference `8.6784363e-5`. The separate retained datasets contain 30 interactive CPU rows and 110 one-factor sensitivity rows; sensitivity demonstrates response to parameters, not calibration to physical terrain.
 
 ## Statistical reporting
 
@@ -133,7 +141,16 @@ For each controlled configuration report:
 - speedup computed from paired, equivalent CPU and GPU timing boundaries, with values below `1.0` explicitly reported as slowdowns;
 - correctness metrics and any excluded run with the exclusion reason.
 
-Use `tools/summarize_benchmark.py` for the standalone CPU benchmark CSV. The paired GPU CSV has a different schema; retain it raw and use an analysis script that groups by device, dimensions, droplets, steps, seed, and build configuration. Verify all grouping columns before reporting an aggregate.
+Regenerate the retained analyses from the repository root with:
+
+```powershell
+python tools\analyze_gpu_results.py results\formal_20260811_r2 --output-dir results\formal_20260811_r2\analysis
+python tools\analyze_cpu_results.py results\formal_20260811_r2 --output-dir results\formal_20260811_r2\analysis
+python tools\analyze_sensitivity_results.py results\formal_20260811_r2 --output-dir results\formal_20260811_r2\analysis
+python tools\analyze_field_comparison.py results\formal_20260811_r2\heightfield_128_256_seed77.csv --output-dir results\formal_20260811_r2\analysis
+```
+
+The GPU analyzer requires the exact 40-column schema and stable per-backend hashes. Preserve the environment, commands, source revision, validation logs, and raw manifests beside the CSVs because validation mode, warm-up count, compiler/OS/driver, and power state are not all encoded in each row.
 
 ## Evidence retention
 

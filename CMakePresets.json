@@ -8,26 +8,80 @@
   "configurePresets": [
     {
       "name": "vs2022",
-      "displayName": "Visual Studio 2022",
-      "description": "Configure the project with the Visual Studio 2022 generator.",
+      "displayName": "Visual Studio 2022 x64",
+      "description": "Configure shaders, CPU baseline, and deterministic GPU verification benchmark.",
       "generator": "Visual Studio 17 2022",
       "architecture": "x64",
       "binaryDir": "${sourceDir}/build/vs2022",
       "cacheVariables": {
-        "CMAKE_INSTALL_PREFIX": "${sourceDir}/install"
+        "CMAKE_INSTALL_PREFIX": "${sourceDir}/build/install",
+        "BUILD_TESTING": "ON",
+        "EROSION_BUILD_BENCHMARKS": "ON"
       }
     }
   ],
   "buildPresets": [
     {
       "name": "vs2022-debug",
+      "displayName": "Build Debug (Vulkan validation enabled)",
+      "description": "Developer build with renderer validation layers and CPU/GPU verification targets.",
       "configurePreset": "vs2022",
       "configuration": "Debug"
     },
     {
       "name": "vs2022-release",
+      "displayName": "Build Release (validation disabled)",
+      "description": "Optimized measurement build; renderer validation layers are disabled by NDEBUG.",
       "configurePreset": "vs2022",
       "configuration": "Release"
+    }
+  ],
+  "testPresets": [
+    {
+      "name": "vs2022-debug-tests",
+      "displayName": "Test Debug, including GPU verification",
+      "configurePreset": "vs2022",
+      "configuration": "Debug",
+      "output": {
+        "outputOnFailure": true
+      },
+      "execution": {
+        "noTestsAction": "error",
+        "stopOnFailure": true
+      }
+    },
+    {
+      "name": "vs2022-release-tests",
+      "displayName": "Test Release, including GPU verification",
+      "configurePreset": "vs2022",
+      "configuration": "Release",
+      "output": {
+        "outputOnFailure": true
+      },
+      "execution": {
+        "noTestsAction": "error",
+        "stopOnFailure": true
+      }
+    }
+  ],
+  "workflowPresets": [
+    {
+      "name": "vs2022-debug-ci",
+      "displayName": "Configure, build, and test Debug",
+      "steps": [
+        { "type": "configure", "name": "vs2022" },
+        { "type": "build", "name": "vs2022-debug" },
+        { "type": "test", "name": "vs2022-debug-tests" }
+      ]
+    },
+    {
+      "name": "vs2022-release-ci",
+      "displayName": "Configure, build, and test Release",
+      "steps": [
+        { "type": "configure", "name": "vs2022" },
+        { "type": "build", "name": "vs2022-release" },
+        { "type": "test", "name": "vs2022-release-tests" }
+      ]
     }
   ]
 }

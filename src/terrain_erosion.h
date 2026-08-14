@@ -36,22 +36,13 @@ private:
 };
 
 struct ErosionParameters {
-    // The five user-facing quantities that define erosion behaviour.
+
     float capacityFactor = 6.0f;
     float erosionRate = 0.55f;
     float depositionRate = 0.08f;
     float evaporationRate = 0.01f;
     float erosionRadius = 0.75f;
 };
-
-enum class ErosionPreset : uint8_t {
-    Gentle,
-    Balanced,
-    Aggressive,
-};
-
-const char* erosionPresetName(ErosionPreset preset);
-ErosionParameters erosionParametersForPreset(ErosionPreset preset);
 
 struct DropletState {
     float x{};
@@ -65,7 +56,7 @@ struct DropletState {
     bool alive = true;
 };
 
-// The renderer advances this fixed-capacity droplet pool at a fixed 60 Hz.
+
 class RealtimeErosionSimulator {
 public:
     RealtimeErosionSimulator(ErosionParameters parameters, uint32_t maxDroplets = 4096,
@@ -82,6 +73,7 @@ public:
     double carriedSediment() const;
     float spawnRate() const { return _spawnRate; }
     uint32_t maxDroplets() const { return _maxDroplets; }
+    const ErosionParameters& erosionParameters() const { return _parameters; }
     void setSpawnRate(float dropletsPerSecond);
     void setMaxDroplets(uint32_t maxDroplets);
     void setErosionParameters(ErosionParameters parameters);
@@ -97,8 +89,9 @@ private:
     uint32_t _capacity;
     uint32_t _maxDroplets;
     float _spawnRate;
-    float _spawnAccumulator{};
-    float _stepAccumulator{};
+    double _spawnAccumulator{};
+    double _stepAccumulator{};
+    uint32_t _seed;
     std::mt19937 _random;
     std::vector<DropletState> _droplets;
     uint64_t _totalSpawned{};

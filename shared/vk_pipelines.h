@@ -1,12 +1,12 @@
-﻿#pragma once
+#pragma once
 
 #include <vk_types.h>
 
 class PipelineBuilder {
-//> pipeline
+
 public:
     std::vector<VkPipelineShaderStageCreateInfo> _shaderStages;
-   
+
     VkPipelineInputAssemblyStateCreateInfo _inputAssembly;
     VkPipelineRasterizationStateCreateInfo _rasterizer;
     VkPipelineColorBlendAttachmentState _colorBlendAttachment;
@@ -21,7 +21,7 @@ public:
     void clear();
 
     VkPipeline build_pipeline(VkDevice device);
-//< pipeline
+
     void set_shaders(VkShaderModule vertexShader, VkShaderModule fragmentShader);
     void set_input_topology(VkPrimitiveTopology topology);
     void set_polygon_mode(VkPolygonMode mode);

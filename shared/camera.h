@@ -5,9 +5,9 @@ class Camera {
 public:
     glm::vec3 velocity;
     glm::vec3 position;
-    // vertical rotation
+
     float pitch { 0.f };
-    // horizontal rotation
+
     float yaw { 0.f };
     glm::vec3 orbitTarget { 0.f };
     float orbitDistance { 100.f };

@@ -1,65 +1,53 @@
-# Build output
-build/
-Build/
-out/
-bin/
-lib/
-Debug/
-Release/
-x64/
-x86/
-.vs/
-cmake-build-*/
+# Generated build trees and binaries
+/build/
+/build-*/
+/bin/
+/out/
+/dist/
+/cmake-build-*/
 CMakeFiles/
 CMakeCache.txt
 cmake_install.cmake
-install_manifest.txt
+CTestTestfile.cmake
 compile_commands.json
-*.vcxproj.user
+Makefile
+build.ninja
+.ninja_deps
+.ninja_log
+Testing/
 
-# Compiled binaries and objects
+# Compiler, linker, debugger and IDE state
 *.obj
 *.o
-*.a
-*.lib
-*.dll
-*.exe
+*.pch
 *.pdb
 *.ilk
-*.so
-*.dylib
-
-# Vulkan / shader compiler generated files
-*.spv
-*.spv.h
-
-# IDE and tooling
-.vscode/*
-!.vscode/settings.json
-!.vscode/tasks.json
-!.vscode/launch.json
-!.vscode/extensions.json
-.idea/
+*.exp
+*.lib
+*.exe
+*.dll
 *.user
 *.suo
-
-# Logs, dumps, and temporary files
+*.tlog
 *.log
-*.dmp
-*.tmp
-*.bak
-*.swp
-*.swo
-Thumbs.db
-.DS_Store
+/.vs/
+/.vscode/
+/.idea/
 
-# Local environment and generated cache
+# Local tool state and environment files. Keep repository metadata files such as
+# .gitignore and .gitattributes visible to version control.
+/.agents/
+/.codex/
+/tmp/
 .env
 .env.*
-!.env.example
-Intermediate/
-Saved/
-DerivedDataCache/
+*.local
+*.tmp
 
-# Generated inspection metadata
-outputs/*.inspect.ndjson
+# Operating-system metadata
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# Local assets
+/assets/brickadia/

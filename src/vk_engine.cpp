@@ -1,4 +1,4 @@
-﻿
+
 #include "vk_engine.h"
 
 #include "vk_images.h"
@@ -20,6 +20,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <cstdlib>
 #include <cstring>
 #include <filesystem>
 #include <stdexcept>
@@ -27,7 +28,36 @@
 #define VMA_IMPLEMENTATION
 #include "vk_mem_alloc.h"
 
+#if defined(NDEBUG)
+constexpr bool bUseValidationLayers = false;
+#else
 constexpr bool bUseValidationLayers = true;
+#endif
+
+namespace {
+
+std::filesystem::path executableResourcePath(const std::filesystem::path& relativePath)
+{
+    std::filesystem::path executableDirectory;
+    if (char* basePath = SDL_GetBasePath()) {
+        executableDirectory = basePath;
+        SDL_free(basePath);
+    } else {
+        executableDirectory = std::filesystem::current_path();
+    }
+
+    const std::array candidates {
+        executableDirectory / relativePath,
+        std::filesystem::current_path() / relativePath,
+        std::filesystem::current_path() / ".." / ".." / relativePath,
+    };
+    for (const auto& candidate : candidates) {
+        if (std::filesystem::exists(candidate)) return std::filesystem::weakly_canonical(candidate);
+    }
+    return executableDirectory / relativePath;
+}
+
+}
 
 void VulkanEngine::init()
 {
@@ -55,7 +85,7 @@ void VulkanEngine::init()
 
     initImGui();
 
-    // everything went fine
+
     initialized = true;
 
     mainCamera.velocity = glm::vec3(0.f);
@@ -70,18 +100,22 @@ void VulkanEngine::init()
 
 void VulkanEngine::cleanup()
 {
-    if (initialized) {
-
-        // make sure the gpu has stopped doing its things
+    if (device != VK_NULL_HANDLE) {
         vkDeviceWaitIdle(device);
 
-        if (terrainMesh.vertexBuffer.buffer != VK_NULL_HANDLE) {
-            destroyBuffer(terrainMesh.vertexBuffer);
+        for (AllocatedBuffer& buffer : terrainVertexBuffers) {
+            if (buffer.buffer != VK_NULL_HANDLE) destroyBuffer(buffer);
+            buffer = {};
+        }
+        for (AllocatedBuffer& buffer : waterParticleVertexBuffers) {
+            if (buffer.buffer != VK_NULL_HANDLE) destroyBuffer(buffer);
+            buffer = {};
+        }
+        if (terrainMesh.indexBuffer.buffer != VK_NULL_HANDLE) {
             destroyBuffer(terrainMesh.indexBuffer);
             terrainMesh = {};
         }
-        if (waterParticleMesh.vertexBuffer.buffer != VK_NULL_HANDLE) {
-            destroyBuffer(waterParticleMesh.vertexBuffer);
+        if (waterParticleMesh.indexBuffer.buffer != VK_NULL_HANDLE) {
             destroyBuffer(waterParticleMesh.indexBuffer);
             waterParticleMesh = {};
         }
@@ -91,18 +125,30 @@ void VulkanEngine::cleanup()
 
         mainDeletionQueue.flush();
 
-        destroySwapchain();
+        if (swapchain != VK_NULL_HANDLE) destroySwapchain();
 
-        vkDestroySurfaceKHR(instance, surface, nullptr);
-
-        vmaDestroyAllocator(allocator);
+        if (allocator != VK_NULL_HANDLE) {
+            vmaDestroyAllocator(allocator);
+            allocator = VK_NULL_HANDLE;
+        }
 
         vkDestroyDevice(device, nullptr);
-        vkb::destroy_debug_utils_messenger(instance, debugMessenger);
-        vkDestroyInstance(instance, nullptr);
-
-        SDL_DestroyWindow(window);
+        device = VK_NULL_HANDLE;
     }
+
+    if (instance != VK_NULL_HANDLE) {
+        if (surface != VK_NULL_HANDLE) vkDestroySurfaceKHR(instance, surface, nullptr);
+        if (debugMessenger != VK_NULL_HANDLE) vkb::destroy_debug_utils_messenger(instance, debugMessenger);
+        vkDestroyInstance(instance, nullptr);
+        instance = VK_NULL_HANDLE;
+    }
+
+    if (window) {
+        SDL_DestroyWindow(window);
+        window = nullptr;
+    }
+    SDL_Quit();
+    initialized = false;
 }
 
 void VulkanEngine::initBackgroundPipeline()
@@ -123,29 +169,43 @@ void VulkanEngine::initBackgroundPipeline()
 
 	VK_CHECK(vkCreatePipelineLayout(device, &computeLayout, nullptr, &backgroundPipelineLayout));
 
-	VkShaderModule shader;
-	if (!vkutil::load_shader_module("../../shaders/background.comp.spv", device, &shader))
-		throw std::runtime_error("Failed to load background.comp.spv");
+	VkShaderModule shader{VK_NULL_HANDLE};
+	try {
+		const std::filesystem::path shaderPath = executableResourcePath("shaders/background.comp.spv");
+		if (!vkutil::load_shader_module(shaderPath.string().c_str(), device, &shader))
+			throw std::runtime_error("Failed to load background.comp.spv");
 
-	VkPipelineShaderStageCreateInfo stageinfo{};
-	stageinfo.sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
-	stageinfo.pNext = nullptr;
-	stageinfo.stage = VK_SHADER_STAGE_COMPUTE_BIT;
-	stageinfo.module = shader;
-	stageinfo.pName = "main";
+		VkPipelineShaderStageCreateInfo stageinfo{};
+		stageinfo.sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
+		stageinfo.pNext = nullptr;
+		stageinfo.stage = VK_SHADER_STAGE_COMPUTE_BIT;
+		stageinfo.module = shader;
+		stageinfo.pName = "main";
 
-	VkComputePipelineCreateInfo computePipelineCreateInfo{};
-	computePipelineCreateInfo.sType = VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO;
-	computePipelineCreateInfo.pNext = nullptr;
-	computePipelineCreateInfo.layout = backgroundPipelineLayout;
-	computePipelineCreateInfo.stage = stageinfo;
+		VkComputePipelineCreateInfo computePipelineCreateInfo{};
+		computePipelineCreateInfo.sType = VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO;
+		computePipelineCreateInfo.pNext = nullptr;
+		computePipelineCreateInfo.layout = backgroundPipelineLayout;
+		computePipelineCreateInfo.stage = stageinfo;
 
-	VK_CHECK(vkCreateComputePipelines(device, VK_NULL_HANDLE, 1, &computePipelineCreateInfo, nullptr, &backgroundPipeline));
-	vkDestroyShaderModule(device, shader, nullptr);
-	mainDeletionQueue.push([&]() {
-		vkDestroyPipelineLayout(device, backgroundPipelineLayout, nullptr);
-		vkDestroyPipeline(device, backgroundPipeline, nullptr);
-		});
+		VK_CHECK(vkCreateComputePipelines(device, VK_NULL_HANDLE, 1,
+			&computePipelineCreateInfo, nullptr, &backgroundPipeline));
+		vkDestroyShaderModule(device, shader, nullptr);
+		shader = VK_NULL_HANDLE;
+		mainDeletionQueue.push([&]() {
+			vkDestroyPipeline(device, backgroundPipeline, nullptr);
+			vkDestroyPipelineLayout(device, backgroundPipelineLayout, nullptr);
+			});
+	} catch (...) {
+		if (shader != VK_NULL_HANDLE) vkDestroyShaderModule(device, shader, nullptr);
+		if (backgroundPipeline != VK_NULL_HANDLE)
+			vkDestroyPipeline(device, backgroundPipeline, nullptr);
+		if (backgroundPipelineLayout != VK_NULL_HANDLE)
+			vkDestroyPipelineLayout(device, backgroundPipelineLayout, nullptr);
+		backgroundPipeline = VK_NULL_HANDLE;
+		backgroundPipelineLayout = VK_NULL_HANDLE;
+		throw;
+	}
 }
 
 
@@ -153,13 +213,31 @@ void VulkanEngine::drawMain(VkCommandBuffer cmd)
 {
 	vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, backgroundPipeline);
 
-	// bind the descriptor set containing the draw image for the compute pipeline
+
 	vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, backgroundPipelineLayout, 0, 1, &drawImageDescriptor, 0, nullptr);
 
 	vkCmdPushConstants(cmd, backgroundPipelineLayout, VK_SHADER_STAGE_COMPUTE_BIT, 0,
 		sizeof(BackgroundPushConstants), &backgroundConstants);
-	// execute the compute pipeline dispatch. We are using 16x16 workgroup size so we need to divide by it
+
 	vkCmdDispatch(cmd, std::ceil(drawExtent.width / 16.0), std::ceil(drawExtent.height / 16.0), 1);
+
+	VkImageMemoryBarrier2 backgroundBarrier {.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2};
+	backgroundBarrier.srcStageMask = VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT;
+	backgroundBarrier.srcAccessMask = VK_ACCESS_2_SHADER_WRITE_BIT;
+	backgroundBarrier.dstStageMask = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT;
+	backgroundBarrier.dstAccessMask = VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT;
+	backgroundBarrier.oldLayout = VK_IMAGE_LAYOUT_GENERAL;
+	backgroundBarrier.newLayout = VK_IMAGE_LAYOUT_GENERAL;
+	backgroundBarrier.image = drawImage.image;
+	backgroundBarrier.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+	backgroundBarrier.subresourceRange.baseMipLevel = 0;
+	backgroundBarrier.subresourceRange.levelCount = 1;
+	backgroundBarrier.subresourceRange.baseArrayLayer = 0;
+	backgroundBarrier.subresourceRange.layerCount = 1;
+	VkDependencyInfo backgroundDependency {.sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO};
+	backgroundDependency.imageMemoryBarrierCount = 1;
+	backgroundDependency.pImageMemoryBarriers = &backgroundBarrier;
+	vkCmdPipelineBarrier2(cmd, &backgroundDependency);
 
 	VkRenderingAttachmentInfo colorAttachment = vkinit::attachment_info(drawImage.imageView, nullptr, VK_IMAGE_LAYOUT_GENERAL);
 	VkRenderingAttachmentInfo depthAttachment = vkinit::depth_attachment_info(depthImage.imageView, VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL);
@@ -173,15 +251,15 @@ void VulkanEngine::drawMain(VkCommandBuffer cmd)
 	auto end = std::chrono::steady_clock::now();
 	auto elapsed = std::chrono::duration_cast<std::chrono::microseconds>(end - start);
 
-	stats.commandRecordTimeMs = elapsed.count() / 1000.f;
+	stats.commandRecordingTimeMs = elapsed.count() / 1000.f;
 
 	vkCmdEndRendering(cmd);
 }
 
 void VulkanEngine::drawImGui(VkCommandBuffer cmd, VkImageView targetImageView)
 {
-	VkRenderingAttachmentInfo colorAttachment = vkinit::attachment_info(targetImageView, nullptr, VK_IMAGE_LAYOUT_GENERAL);
-	VkRenderingInfo renderInfo = vkinit::rendering_info(windowExtent, &colorAttachment, nullptr);
+	VkRenderingAttachmentInfo colorAttachment = vkinit::attachment_info(targetImageView, nullptr, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
+	VkRenderingInfo renderInfo = vkinit::rendering_info(swapchainExtent, &colorAttachment, nullptr);
 
 	vkCmdBeginRendering(cmd, &renderInfo);
 
@@ -190,24 +268,14 @@ void VulkanEngine::drawImGui(VkCommandBuffer cmd, VkImageView targetImageView)
 	vkCmdEndRendering(cmd);
 }
 
-void VulkanEngine::draw()
+void VulkanEngine::draw(float simulationDeltaSeconds)
 {
-	//wait until the gpu has finished rendering the last frame. Timeout of 1 second
+
 	VK_CHECK(vkWaitForFences(device, 1, &currentFrame().renderFence, true, 1000000000));
-	const uint32_t timestampBase = static_cast<uint32_t>(frameNumber % FrameOverlap) * 2;
-	if (timestampQueriesSupported && frameNumber >= static_cast<int>(FrameOverlap)) {
-		uint64_t timestamps[2] {};
-		const VkResult queryResult = vkGetQueryPoolResults(device, timestampQueryPool,
-			timestampBase, 2, sizeof(timestamps), timestamps, sizeof(uint64_t), VK_QUERY_RESULT_64_BIT);
-		if (queryResult == VK_SUCCESS && timestamps[1] >= timestamps[0]) {
-			stats.gpuFrameTimeMs = static_cast<float>(timestamps[1] - timestamps[0])
-				* timestampPeriodNanoseconds / 1'000'000.0f;
-		}
-	}
 
 	currentFrame().deletionQueue.flush();
     currentFrame().descriptors.clear_pools(device);
-	//request image from the swapchain
+
 	uint32_t swapchainImageIndex;
 
 	VkResult e = vkAcquireNextImageKHR(device, swapchain, 1000000000, currentFrame().swapchainSemaphore, nullptr, &swapchainImageIndex);
@@ -215,94 +283,91 @@ void VulkanEngine::draw()
         resizeRequested = true;
 		return ;
 	}
+	if (e != VK_SUCCESS && e != VK_SUBOPTIMAL_KHR) VK_CHECK(e);
+	if (e == VK_SUBOPTIMAL_KHR) resizeRequested = true;
+
+	updateScene(simulationDeltaSeconds);
 	drawExtent.height = std::min(swapchainExtent.height, drawImage.imageExtent.height) * 1.f;
 	drawExtent.width = std::min(swapchainExtent.width, drawImage.imageExtent.width) *  1.f;
 
 	VK_CHECK(vkResetFences(device, 1, &currentFrame().renderFence));
 
-	//now that we are sure that the commands finished executing, we can safely reset the command buffer to begin recording again.
+
 	VK_CHECK(vkResetCommandBuffer(currentFrame().commandBuffer, 0));
 
-	//naming it cmd for shorter writing
+
 	VkCommandBuffer cmd = currentFrame().commandBuffer;
 
-	//begin the command buffer recording. We will use this command buffer exactly once, so we want to let vulkan know that
+
 	VkCommandBufferBeginInfo cmdBeginInfo = vkinit::command_buffer_begin_info(VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT);
 
 	VK_CHECK(vkBeginCommandBuffer(cmd, &cmdBeginInfo));
-	if (timestampQueriesSupported) {
-		vkCmdResetQueryPool(cmd, timestampQueryPool, timestampBase, 2);
-		vkCmdWriteTimestamp(cmd, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, timestampQueryPool, timestampBase);
-	}
 
-	// transition our main draw image into general layout so we can write into it
-	// we will overwrite it all so we dont care about what was the older layout
+
+
 	vkutil::transition_image(cmd, drawImage.image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL);
     vkutil::transition_image(cmd, depthImage.image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL);
 
 	drawMain(cmd);
 
-	//transtion the draw image and the swapchain image into their correct transfer layouts
+
 	vkutil::transition_image(cmd, drawImage.image, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
 	vkutil::transition_image(cmd, swapchainImages[swapchainImageIndex], VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
 
-	VkExtent2D extent;
-	extent.height = windowExtent.height;
-	extent.width = windowExtent.width;
-	//extent.depth = 1;
-
-	// execute a copy from the draw image into the swapchain
 	vkutil::copy_image_to_image(cmd, drawImage.image, swapchainImages[swapchainImageIndex], drawExtent,swapchainExtent);
 
-	// set swapchain image layout to Attachment Optimal so we can draw it
+
 	vkutil::transition_image(cmd, swapchainImages[swapchainImageIndex], VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
 
-	//draw imgui into the swapchain image
+
 	drawImGui(cmd, swapchainImageViews[swapchainImageIndex]);
 
-	// set swapchain image layout to Present so we can draw it
-	vkutil::transition_image(cmd, swapchainImages[swapchainImageIndex], VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR);
-	if (timestampQueriesSupported)
-		vkCmdWriteTimestamp(cmd, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, timestampQueryPool, timestampBase + 1);
 
-	//finalize the command buffer (we can no longer add commands, but it can now be executed)
+	vkutil::transition_image(cmd, swapchainImages[swapchainImageIndex], VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR);
+
+
 	VK_CHECK(vkEndCommandBuffer(cmd));
 
-	//prepare the submission to the queue. 
-	//we want to wait on the _presentSemaphore, as that semaphore is signaled when the swapchain is ready
-	//we will signal the renderSemaphore, to signal that rendering has finished
+
+
+
 
 	VkCommandBufferSubmitInfo cmdinfo = vkinit::command_buffer_submit_info(cmd);
 
-	VkSemaphoreSubmitInfo waitInfo = vkinit::semaphore_submit_info(VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT_KHR, currentFrame().swapchainSemaphore);
-	VkSemaphoreSubmitInfo signalInfo = vkinit::semaphore_submit_info(VK_PIPELINE_STAGE_2_ALL_GRAPHICS_BIT, currentFrame().renderSemaphore);
+	VkSemaphoreSubmitInfo waitInfo = vkinit::semaphore_submit_info(
+		VK_PIPELINE_STAGE_2_TRANSFER_BIT | VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
+		currentFrame().swapchainSemaphore);
+	if (swapchainImageIndex >= renderFinishedSemaphores.size())
+		throw std::runtime_error("Acquired swapchain image has no presentation semaphore");
+	VkSemaphore renderFinishedSemaphore = renderFinishedSemaphores[swapchainImageIndex];
+	VkSemaphoreSubmitInfo signalInfo = vkinit::semaphore_submit_info(
+		VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, renderFinishedSemaphore);
 
 	VkSubmitInfo2 submit = vkinit::submit_info(&cmdinfo, &signalInfo, &waitInfo);
 
-	//submit command buffer to the queue and execute it.
-	// renderFence will now block until the graphic commands finish execution
+
+
 	VK_CHECK(vkQueueSubmit2(graphicsQueue, 1, &submit, currentFrame().renderFence));
 
-	//prepare present
-	// this will put the image we just rendered to into the visible window.
-	// we want to wait on the renderSemaphore for that, 
-	// as its necessary that drawing commands have finished before the image is displayed to the user
+
+
+
+
 	VkPresentInfoKHR presentInfo = vkinit::present_info();
 
 	presentInfo.pSwapchains = &swapchain;
 	presentInfo.swapchainCount = 1;
 
-	presentInfo.pWaitSemaphores = &currentFrame().renderSemaphore;
+	presentInfo.pWaitSemaphores = &renderFinishedSemaphore;
 	presentInfo.waitSemaphoreCount = 1;
 
 	presentInfo.pImageIndices = &swapchainImageIndex;
 
 	VkResult presentResult = vkQueuePresentKHR(graphicsQueue, &presentInfo);
-	if (e == VK_ERROR_OUT_OF_DATE_KHR) {
+	if (presentResult == VK_ERROR_OUT_OF_DATE_KHR || presentResult == VK_SUBOPTIMAL_KHR) {
         resizeRequested = true;
-        return;
-	}
-	//increase the number of frames drawn
+	} else if (presentResult != VK_SUCCESS) VK_CHECK(presentResult);
+
 	frameNumber++;
 }
 
@@ -357,14 +422,23 @@ void VulkanEngine::run()
 {
     SDL_Event e;
     bool bQuit = false;
+    auto previousFrameStart = std::chrono::steady_clock::now();
+    uint64_t smokeFrameLimit = 0;
+    if (const char* value = std::getenv("HYDRAULIC_EROSION_SMOKE_FRAMES")) {
+        char* end = nullptr;
+        const unsigned long long parsed = std::strtoull(value, &end, 10);
+        if (end != value && *end == '\0') smokeFrameLimit = parsed;
+    }
 
-    // main loop
+
     while (!bQuit) {
-        auto start = std::chrono::steady_clock::now();
+        const auto start = std::chrono::steady_clock::now();
+        const float simulationDeltaSeconds = std::chrono::duration<float>(start - previousFrameStart).count();
+        previousFrameStart = start;
 
-        // Handle events on queue
+
         while (SDL_PollEvent(&e) != 0) {
-            // close the window when user alt-f4s or clicks the X button
+
             if (e.type == SDL_QUIT)
                 bQuit = true;
 
@@ -389,7 +463,7 @@ void VulkanEngine::run()
 			}
 			if (cameraCaptured) {
 				mainCamera.processSDLEvent(e);
-				// Keep keyboard/window state in ImGui, but captured pointer input belongs to the camera.
+
 				if (e.type != SDL_MOUSEMOTION && e.type != SDL_MOUSEWHEEL)
 					ImGui_ImplSDL2_ProcessEvent(&e);
 			} else {
@@ -397,13 +471,16 @@ void VulkanEngine::run()
 			}
         }
 
-        if (freezeRendering) continue;
+        if (freezeRendering) {
+            SDL_Delay(16);
+            continue;
+        }
 
 		if (resizeRequested) {
 			resizeSwapchain();
 		}
 
-        // imgui new frame
+
         ImGui_ImplVulkan_NewFrame();
         ImGui_ImplSDL2_NewFrame();
 
@@ -412,11 +489,8 @@ void VulkanEngine::run()
         ImGui::Begin("Stats");
 
 		ImGui::Text("Frame time %.2f ms", stats.frameTimeMs);
-		ImGui::Text("CPU simulation %.3f ms", stats.simulationTimeMs);
-		ImGui::Text("CPU mesh update %.3f ms", stats.meshUpdateTimeMs);
-		ImGui::Text("CPU command recording %.3f ms", stats.commandRecordTimeMs);
-		if (timestampQueriesSupported) ImGui::Text("GPU frame %.3f ms", stats.gpuFrameTimeMs);
-		else ImGui::TextUnformatted("GPU frame timing unavailable");
+		ImGui::Text("Simulation CPU time %.3f ms", stats.simulationTimeMs);
+		ImGui::Text("Command recording time %.3f ms", stats.commandRecordingTimeMs);
 		ImGui::Text("Triangles %i", stats.triangleCount);
 		ImGui::Text("Draw calls %i", stats.drawCallCount);
 		if (realtimeErosion) {
@@ -429,15 +503,14 @@ void VulkanEngine::run()
         ImGui::End();
 
 		ImGui::Render();
-        updateScene();
+        draw(simulationDeltaSeconds);
 
-
-        draw();
-
-        auto end = std::chrono::steady_clock::now();
+        const auto end = std::chrono::steady_clock::now();
         auto elapsed = std::chrono::duration_cast<std::chrono::microseconds>(end - start);
 
         stats.frameTimeMs = elapsed.count() / 1000.f;
+        if (smokeFrameLimit > 0 && static_cast<uint64_t>(frameNumber) >= smokeFrameLimit)
+            bQuit = true;
     }
 }
 
@@ -449,6 +522,29 @@ void VulkanEngine::drawSimulationUi()
 	ImGui::Text("active drops %zu/%u", drops.size(), realtimeErosion->maxDroplets());
 	ImGui::Text("eroded %.3f  deposited %.3f  mass error %.5f",
 		realtimeErosion->totalEroded(), realtimeErosion->totalDeposited(), massError);
+	ImGui::Text("solver: serial CPU droplet reference");
+	ImGui::Text("terrain: %s", terrainSource.c_str());
+	ImGui::Text("seed: %u", simulationSeed);
+
+	if (ImGui::CollapsingHeader("Documented visual presets")) {
+		auto applyPreset = [&](ErosionParameters parameters, float spawnRate, int particleLimit) {
+			erosionParameters = parameters;
+			waterSpawnRate = spawnRate;
+			waterParticleLimit = std::clamp(particleLimit, 1, static_cast<int>(maxWaterParticles));
+			realtimeErosion->setErosionParameters(erosionParameters);
+			realtimeErosion->setSpawnRate(waterSpawnRate);
+			realtimeErosion->setMaxDroplets(static_cast<uint32_t>(waterParticleLimit));
+		};
+		if (ImGui::Button("Gentle"))
+			applyPreset({3.0f, 0.20f, 0.15f, 0.020f, 1.25f}, 10.0f, 128);
+		ImGui::SameLine();
+		if (ImGui::Button("Balanced"))
+			applyPreset({6.0f, 0.55f, 0.08f, 0.010f, 0.75f}, 20.0f, 256);
+		ImGui::SameLine();
+		if (ImGui::Button("Aggressive"))
+			applyPreset({10.0f, 0.75f, 0.05f, 0.008f, 1.75f}, 80.0f, 512);
+		ImGui::TextWrapped("Presets are illustrative authoring controls, not calibrated physical materials.");
+	}
 
 	if (ImGui::CollapsingHeader("Simulation speed", ImGuiTreeNodeFlags_DefaultOpen)) {
 		ImGui::Text("Current physics speed: %.2fx", simulationTimeScale);
@@ -470,51 +566,36 @@ void VulkanEngine::drawSimulationUi()
 			realtimeErosion->setSpawnRate(waterSpawnRate);
 		if (ImGui::SliderInt("Maximum active drops", &waterParticleLimit, 1, static_cast<int>(maxWaterParticles)))
 			realtimeErosion->setMaxDroplets(static_cast<uint32_t>(waterParticleLimit));
-		if (ImGui::Button("Reset terrain, water and particles")) {
+		ImGui::InputScalar("Random seed", ImGuiDataType_U32, &simulationSeed);
+		if (ImGui::Button("Reset reproducibly")) {
 			terrain = initialTerrain;
-			realtimeErosion->reset();
-			updateTerrainVertices();
-			updateWaterParticleVertices();
+			realtimeErosion = std::make_unique<RealtimeErosionSimulator>(
+				erosionParameters, maxWaterParticles, waterSpawnRate, simulationSeed);
+			realtimeErosion->setMaxDroplets(static_cast<uint32_t>(waterParticleLimit));
+			markDynamicBuffersDirty();
 		}
 	}
 
 	bool erosionChanged = false;
 	if (ImGui::CollapsingHeader("Erosion physics")) {
-		const char* presetPreview = erosionPresetIndex < 0
-			? "Custom"
-			: erosionPresetName(static_cast<ErosionPreset>(erosionPresetIndex));
-		if (ImGui::BeginCombo("Parameter preset", presetPreview)) {
-			for (int index = 0; index < 3; ++index) {
-				const auto preset = static_cast<ErosionPreset>(index);
-				const bool selected = erosionPresetIndex == index;
-				if (ImGui::Selectable(erosionPresetName(preset), selected)) {
-					erosionPresetIndex = index;
-					erosionParameters = erosionParametersForPreset(preset);
-					erosionChanged = true;
-				}
-				if (selected) ImGui::SetItemDefaultFocus();
-			}
-			ImGui::EndCombo();
-		}
-		bool slidersChanged = false;
-		slidersChanged |= ImGui::SliderFloat("Sediment capacity", &erosionParameters.capacityFactor, 0.1f, 12.0f);
-		slidersChanged |= ImGui::SliderFloat("Erosion rate", &erosionParameters.erosionRate, 0.0f, 1.0f);
-		slidersChanged |= ImGui::SliderFloat("Deposition rate", &erosionParameters.depositionRate, 0.0f, 1.0f);
-		slidersChanged |= ImGui::SliderFloat("Evaporation rate", &erosionParameters.evaporationRate, 0.0f, 0.1f, "%.4f");
-		slidersChanged |= ImGui::SliderFloat("Erosion radius", &erosionParameters.erosionRadius, 0.5f, 4.0f);
-		if (slidersChanged) {
-			erosionPresetIndex = -1;
-			erosionChanged = true;
-		}
+		erosionChanged |= ImGui::SliderFloat("Sediment capacity", &erosionParameters.capacityFactor, 0.1f, 12.0f);
+		erosionChanged |= ImGui::SliderFloat("Erosion rate", &erosionParameters.erosionRate, 0.0f, 1.0f);
+		erosionChanged |= ImGui::SliderFloat("Deposition rate", &erosionParameters.depositionRate, 0.0f, 1.0f);
+		erosionChanged |= ImGui::SliderFloat("Evaporation rate", &erosionParameters.evaporationRate, 0.0f, 0.1f, "%.4f");
+		erosionChanged |= ImGui::SliderFloat("Erosion radius", &erosionParameters.erosionRadius, 0.5f, 4.0f);
 	}
 	if (erosionChanged) realtimeErosion->setErosionParameters(erosionParameters);
 
 }
 
-void VulkanEngine::updateScene()
+void VulkanEngine::updateScene(float simulationDeltaSeconds)
 {
+	drawCommands.clear();
 	mainCamera.update();
-	updateRealtimeErosion(std::max(stats.frameTimeMs / 1000.0f, 1.0f / 120.0f));
+	const auto simulationStart = std::chrono::steady_clock::now();
+	updateRealtimeErosion(simulationDeltaSeconds);
+	const auto simulationEnd = std::chrono::steady_clock::now();
+	stats.simulationTimeMs = std::chrono::duration<float, std::milli>(simulationEnd - simulationStart).count();
 
 	glm::mat4 view = mainCamera.getViewMatrix();
 
@@ -522,23 +603,24 @@ void VulkanEngine::updateScene()
 	projection[1][1] *= -1;
 	sceneData.viewproj = projection * view;
 
-	auto queueMesh = [&](const GPUMeshBuffers& mesh, uint32_t indexCount) {
+	const size_t frameIndex = static_cast<size_t>(frameNumber % FrameOverlap);
+	auto queueMesh = [&](const GPUMeshBuffers& mesh, VkDeviceAddress vertexAddress, uint32_t indexCount) {
 		if (indexCount == 0) return;
 		drawCommands.push_back(RenderObject {
 			.indexCount = indexCount,
 			.firstIndex = 0,
 			.indexBuffer = mesh.indexBuffer.buffer,
 			.transform = glm::mat4(1.0f),
-			.vertexBufferAddress = mesh.vertexBufferAddress,
+			.vertexBufferAddress = vertexAddress,
 		});
 	};
-	queueMesh(terrainMesh, terrainIndexCount);
-	queueMesh(waterParticleMesh, waterParticleIndexCount);
+	queueMesh(terrainMesh, terrainVertexAddresses[frameIndex], terrainIndexCount);
+	queueMesh(waterParticleMesh, waterParticleVertexAddresses[frameIndex], waterParticleIndexCount);
 }
 
 AllocatedBuffer VulkanEngine::createBuffer(size_t allocSize, VkBufferUsageFlags usage, VmaMemoryUsage memoryUsage)
 {
-    // allocate buffer
+
     VkBufferCreateInfo bufferInfo = {};
     bufferInfo.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
     bufferInfo.pNext = nullptr;
@@ -551,7 +633,7 @@ AllocatedBuffer VulkanEngine::createBuffer(size_t allocSize, VkBufferUsageFlags 
     vmaallocInfo.flags = VMA_ALLOCATION_CREATE_MAPPED_BIT;
     AllocatedBuffer newBuffer;
 
-    // allocate the buffer
+
     VK_CHECK(vmaCreateBuffer(allocator, &bufferInfo, &vmaallocInfo, &newBuffer.buffer, &newBuffer.allocation,
         &newBuffer.info));
 
@@ -569,22 +651,22 @@ AllocatedImage VulkanEngine::createImage(VkExtent3D size, VkFormat format, VkIma
 		img_info.mipLevels = static_cast<uint32_t>(std::floor(std::log2(std::max(size.width, size.height)))) + 1;
     }
 
-    // always allocate images on dedicated GPU memory
+
     VmaAllocationCreateInfo allocinfo = {};
     allocinfo.usage = VMA_MEMORY_USAGE_GPU_ONLY;
     allocinfo.requiredFlags = VkMemoryPropertyFlags(VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
 
-    // allocate and create the image
+
     VK_CHECK(vmaCreateImage(allocator, &img_info, &allocinfo, &newImage.image, &newImage.allocation, nullptr));
 
-    // if the format is a depth format, we will need to have it use the correct
-    // aspect flag
+
+
     VkImageAspectFlags aspectFlag = VK_IMAGE_ASPECT_COLOR_BIT;
     if (format == VK_FORMAT_D32_SFLOAT) {
         aspectFlag = VK_IMAGE_ASPECT_DEPTH_BIT;
     }
 
-    // build a image-view for the image
+
     VkImageViewCreateInfo view_info = vkinit::imageview_create_info(format, newImage.image, aspectFlag);
     view_info.subresourceRange.levelCount = img_info.mipLevels;
 
@@ -599,7 +681,7 @@ GPUMeshBuffers VulkanEngine::uploadMesh(std::span<uint32_t> indices, std::span<V
     const size_t indexBufferSize = indices.size() * sizeof(uint32_t);
 
     GPUMeshBuffers newSurface;
-    
+
     newSurface.vertexBuffer = createBuffer(vertexBufferSize, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT,
         VMA_MEMORY_USAGE_GPU_ONLY);
 
@@ -614,9 +696,9 @@ GPUMeshBuffers VulkanEngine::uploadMesh(std::span<uint32_t> indices, std::span<V
 
     void* data = staging.info.pMappedData;
 
-    // copy vertex buffer
+
     memcpy(data, vertices.data(), vertexBufferSize);
-    // copy index buffer
+
     memcpy((char*)data + vertexBufferSize, indices.data(), indexBufferSize);
 
     immediateSubmit([&](VkCommandBuffer cmd) {
@@ -651,8 +733,8 @@ void VulkanEngine::immediateSubmit(std::function<void(VkCommandBuffer cmd)>&& fu
     VK_CHECK(vkResetCommandBuffer(immediateCommandBuffer, 0));
 
     VkCommandBuffer cmd = immediateCommandBuffer;
-    // begin the command buffer recording. We will use this command buffer exactly
-    // once, so we want to let vulkan know that
+
+
     VkCommandBufferBeginInfo cmdBeginInfo = vkinit::command_buffer_begin_info(VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT);
 
     VK_CHECK(vkBeginCommandBuffer(cmd, &cmdBeginInfo));
@@ -664,8 +746,8 @@ void VulkanEngine::immediateSubmit(std::function<void(VkCommandBuffer cmd)>&& fu
     VkCommandBufferSubmitInfo cmdinfo = vkinit::command_buffer_submit_info(cmd);
     VkSubmitInfo2 submit = vkinit::submit_info(&cmdinfo, nullptr, nullptr);
 
-    // submit command buffer to the queue and execute it.
-    //  renderFence will now block until the graphic commands finish execution
+
+
     VK_CHECK(vkQueueSubmit2(graphicsQueue, 1, &submit, immediateFence));
 
     VK_CHECK(vkWaitForFences(device, 1, &immediateFence, true, 9999999999));
@@ -686,72 +768,89 @@ void VulkanEngine::initVulkan()
 {
     vkb::InstanceBuilder builder;
 
-    // make the vulkan instance, with basic debug features
+
     auto inst_ret = builder.set_app_name("Hydraulic Erosion Simulator")
                         .request_validation_layers(bUseValidationLayers)
                         .use_default_debug_messenger()
                         .require_api_version(1, 3, 0)
                         .build();
 
+    if (!inst_ret) throw std::runtime_error(std::string("Vulkan instance creation failed: ") + inst_ret.error().message());
     vkb::Instance vkb_inst = inst_ret.value();
 
-    // grab the instance
+
     instance = vkb_inst.instance;
     debugMessenger = vkb_inst.debug_messenger;
 
-    SDL_Vulkan_CreateSurface(window, instance, &surface);
+    if (SDL_Vulkan_CreateSurface(window, instance, &surface) != SDL_TRUE)
+        throw std::runtime_error("Vulkan surface creation failed: " + std::string(SDL_GetError()));
 
     VkPhysicalDeviceVulkan13Features features13 {};
 	features13.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES;
 	features13.dynamicRendering = true;
 	features13.synchronization2 = true;
-   
+
    VkPhysicalDeviceVulkan12Features features12 {};
    features12.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES;
    features12.bufferDeviceAddress = true;
-    // Select a Vulkan 1.3 device that can present to the SDL surface.
+
     vkb::PhysicalDeviceSelector selector { vkb_inst };
-    vkb::PhysicalDevice selectedDevice = selector.set_minimum_version(1, 3)
+    auto physicalDeviceResult = selector.set_minimum_version(1, 3)
         .set_required_features_13(features13)
         .set_required_features_12(features12)
         .set_surface(surface)
-        .select()
-        .value();
+        .select();
+    if (!physicalDeviceResult)
+        throw std::runtime_error(std::string("No suitable Vulkan 1.3 device: ") + physicalDeviceResult.error().message());
+    vkb::PhysicalDevice selectedDevice = physicalDeviceResult.value();
 
     vkb::DeviceBuilder deviceBuilder { selectedDevice };
 
-    vkb::Device vkbDevice = deviceBuilder.build().value();
+    auto deviceResult = deviceBuilder.build();
+    if (!deviceResult) throw std::runtime_error(std::string("Vulkan device creation failed: ") + deviceResult.error().message());
+    vkb::Device vkbDevice = deviceResult.value();
 
-    // Get the VkDevice handle used in the rest of a vulkan application
+
     device = vkbDevice.device;
     physicalDevice = selectedDevice.physical_device;
 
-    // use vkbootstrap to get a Graphics queue
-    graphicsQueue = vkbDevice.get_queue(vkb::QueueType::graphics).value();
 
-    graphicsQueueFamily = vkbDevice.get_queue_index(vkb::QueueType::graphics).value();
+    auto graphicsQueueResult = vkbDevice.get_queue(vkb::QueueType::graphics);
+    auto graphicsQueueFamilyResult = vkbDevice.get_queue_index(vkb::QueueType::graphics);
+    if (!graphicsQueueResult || !graphicsQueueFamilyResult)
+        throw std::runtime_error("Selected Vulkan device has no usable graphics/compute queue");
+    graphicsQueue = graphicsQueueResult.value();
+    graphicsQueueFamily = graphicsQueueFamilyResult.value();
 
-    // initialize the memory allocator
+    uint32_t queueFamilyCount = 0;
+    vkGetPhysicalDeviceQueueFamilyProperties(physicalDevice, &queueFamilyCount, nullptr);
+    std::vector<VkQueueFamilyProperties> queueFamilies(queueFamilyCount);
+    vkGetPhysicalDeviceQueueFamilyProperties(physicalDevice, &queueFamilyCount, queueFamilies.data());
+    if (graphicsQueueFamily >= queueFamilies.size()
+        || (queueFamilies[graphicsQueueFamily].queueFlags & VK_QUEUE_COMPUTE_BIT) == 0)
+        throw std::runtime_error("Selected graphics queue does not support compute workloads");
+
+
     VmaAllocatorCreateInfo allocatorInfo = {};
     allocatorInfo.physicalDevice = physicalDevice;
     allocatorInfo.device = device;
     allocatorInfo.instance = instance;
     allocatorInfo.flags = VMA_ALLOCATOR_CREATE_BUFFER_DEVICE_ADDRESS_BIT;
-    vmaCreateAllocator(&allocatorInfo, &allocator);
+    VK_CHECK(vmaCreateAllocator(&allocatorInfo, &allocator));
 }
 
 void VulkanEngine::initSwapchain()
 {
     createSwapchain(windowExtent.width, windowExtent.height);
 
-	//depth image size will match the window
+
 	VkExtent3D drawImageExtent = {
 		windowExtent.width,
 		windowExtent.height,
 		1
 	};
 
-	//hardcoding the draw format to 32 bit float
+
 	drawImage.imageFormat = VK_FORMAT_R16G16B16A16_SFLOAT;
     drawImage.imageExtent = drawImageExtent;
 
@@ -762,21 +861,21 @@ void VulkanEngine::initSwapchain()
 
 	VkImageCreateInfo rimg_info = vkinit::image_create_info(drawImage.imageFormat, drawImageUsages, drawImageExtent);
 
-	//for the draw image, we want to allocate it from gpu local memory
+
 	VmaAllocationCreateInfo rimg_allocinfo = {};
 	rimg_allocinfo.usage = VMA_MEMORY_USAGE_GPU_ONLY;
 	rimg_allocinfo.requiredFlags = VkMemoryPropertyFlags(VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
 
-	//allocate and create the image
-	vmaCreateImage(allocator, &rimg_info, &rimg_allocinfo, &drawImage.image, &drawImage.allocation, nullptr);
 
-	//build a image-view for the draw image to use for rendering
+	VK_CHECK(vmaCreateImage(allocator, &rimg_info, &rimg_allocinfo, &drawImage.image, &drawImage.allocation, nullptr));
+
+
 	VkImageViewCreateInfo rview_info = vkinit::imageview_create_info(drawImage.imageFormat, drawImage.image, VK_IMAGE_ASPECT_COLOR_BIT);
 
 	VK_CHECK(vkCreateImageView(device, &rview_info, nullptr, &drawImage.imageView));
 
-    //create a depth image too
-	//hardcoding the draw format to 32 bit float
+
+
 	depthImage.imageFormat = VK_FORMAT_D32_SFLOAT;
     depthImage.imageExtent = drawImageExtent;
 	VkImageUsageFlags depthImageUsages{};
@@ -784,16 +883,16 @@ void VulkanEngine::initSwapchain()
 
 	VkImageCreateInfo dimg_info = vkinit::image_create_info(depthImage.imageFormat, depthImageUsages, drawImageExtent);
 
-	//allocate and create the image
-	vmaCreateImage(allocator, &dimg_info, &rimg_allocinfo, &depthImage.image, &depthImage.allocation, nullptr);
 
-	//build a image-view for the draw image to use for rendering
+	VK_CHECK(vmaCreateImage(allocator, &dimg_info, &rimg_allocinfo, &depthImage.image, &depthImage.allocation, nullptr));
+
+
 	VkImageViewCreateInfo dview_info = vkinit::imageview_create_info(depthImage.imageFormat, depthImage.image, VK_IMAGE_ASPECT_DEPTH_BIT);
 
 	VK_CHECK(vkCreateImageView(device, &dview_info, nullptr, &depthImage.imageView));
 
 
-	//add to deletion queues
+
 	mainDeletionQueue.push([=]() {
 		vkDestroyImageView(device, drawImage.imageView, nullptr);
 		vmaDestroyImage(allocator, drawImage.image, drawImage.allocation);
@@ -810,31 +909,44 @@ void VulkanEngine::createSwapchain(uint32_t width, uint32_t height)
 
 	swapchainImageFormat = VK_FORMAT_B8G8R8A8_UNORM;
 
-	vkb::Swapchain vkbSwapchain = swapchainBuilder
-		//.use_default_format_selection()
+	auto swapchainResult = swapchainBuilder
+
 		.set_desired_format(VkSurfaceFormatKHR{ .format = swapchainImageFormat, .colorSpace = VK_COLOR_SPACE_SRGB_NONLINEAR_KHR })
-		//use vsync present mode
+
 		.set_desired_present_mode(VK_PRESENT_MODE_FIFO_KHR)
 		.set_desired_extent(width, height)
 		.add_image_usage_flags(VK_IMAGE_USAGE_TRANSFER_DST_BIT)
-		.build()
-		.value();
+		.build();
+	if (!swapchainResult)
+		throw std::runtime_error(std::string("Swapchain creation failed: ") + swapchainResult.error().message());
+	vkb::Swapchain vkbSwapchain = swapchainResult.value();
 
 	swapchainExtent = vkbSwapchain.extent;
-	//store swapchain and its related images
+
 	swapchain = vkbSwapchain.swapchain;
-	swapchainImages = vkbSwapchain.get_images().value();
-	swapchainImageViews = vkbSwapchain.get_image_views().value();
+	auto imagesResult = vkbSwapchain.get_images();
+	auto imageViewsResult = vkbSwapchain.get_image_views();
+	if (!imagesResult || !imageViewsResult)
+		throw std::runtime_error("Swapchain image enumeration failed");
+	swapchainImages = imagesResult.value();
+	swapchainImageViews = imageViewsResult.value();
+
+	VkSemaphoreCreateInfo semaphoreCreateInfo = vkinit::semaphore_create_info();
+	renderFinishedSemaphores.assign(swapchainImages.size(), VK_NULL_HANDLE);
+	for (VkSemaphore& semaphore : renderFinishedSemaphores)
+		VK_CHECK(vkCreateSemaphore(device, &semaphoreCreateInfo, nullptr, &semaphore));
 }
 void VulkanEngine::destroySwapchain()
 {
-	vkDestroySwapchainKHR(device, swapchain, nullptr);
-
-	// destroy swapchain resources
-	for (int i = 0; i < swapchainImageViews.size(); i++) {
-
-		vkDestroyImageView(device, swapchainImageViews[i], nullptr);
-	}
+	for (VkSemaphore semaphore : renderFinishedSemaphores)
+		if (semaphore != VK_NULL_HANDLE) vkDestroySemaphore(device, semaphore, nullptr);
+	renderFinishedSemaphores.clear();
+	for (VkImageView imageView : swapchainImageViews)
+		if (imageView != VK_NULL_HANDLE) vkDestroyImageView(device, imageView, nullptr);
+	swapchainImageViews.clear();
+	swapchainImages.clear();
+	if (swapchain != VK_NULL_HANDLE) vkDestroySwapchainKHR(device, swapchain, nullptr);
+	swapchain = VK_NULL_HANDLE;
 }
 
 void VulkanEngine::resizeSwapchain()
@@ -845,25 +957,31 @@ void VulkanEngine::resizeSwapchain()
 
 	int w, h;
 	SDL_GetWindowSize(window, &w, &h);
+	if (w <= 0 || h <= 0) {
+		freezeRendering = true;
+		return;
+	}
 	windowExtent.width = w;
 	windowExtent.height = h;
 
 	createSwapchain(windowExtent.width, windowExtent.height);
+	if (ImGui::GetCurrentContext())
+		ImGui_ImplVulkan_SetMinImageCount(std::max(2u, static_cast<uint32_t>(swapchainImages.size())));
 
 	resizeRequested = false;
 }
 
 void VulkanEngine::initCommands()
 {
-    // create a command pool for commands submitted to the graphics queue.
-    // we also want the pool to allow for resetting of individual command buffers
+
+
     VkCommandPoolCreateInfo commandPoolInfo = vkinit::command_pool_create_info(graphicsQueueFamily, VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT);
 
     for (int i = 0; i < FrameOverlap; i++) {
 
         VK_CHECK(vkCreateCommandPool(device, &commandPoolInfo, nullptr, &frames[i].commandPool));
 
-        // allocate the default command buffer that we will use for rendering
+
         VkCommandBufferAllocateInfo cmdAllocInfo = vkinit::command_buffer_allocate_info(frames[i].commandPool, 1);
 
         VK_CHECK(vkAllocateCommandBuffers(device, &cmdAllocInfo, &frames[i].commandBuffer));
@@ -873,7 +991,7 @@ void VulkanEngine::initCommands()
 
     VK_CHECK(vkCreateCommandPool(device, &commandPoolInfo, nullptr, &immediateCommandPool));
 
-    // allocate the default command buffer that we will use for rendering
+
     VkCommandBufferAllocateInfo cmdAllocInfo = vkinit::command_buffer_allocate_info(immediateCommandPool, 1);
 
     VK_CHECK(vkAllocateCommandBuffers(device, &cmdAllocInfo, &immediateCommandBuffer));
@@ -883,32 +1001,15 @@ void VulkanEngine::initCommands()
 
 void VulkanEngine::initSyncStructures()
 {
-    // create syncronization structures
-    // one fence to control when the gpu has finished rendering the frame,
-    // and 2 semaphores to syncronize rendering with swapchain
-    // we want the fence to start signalled so we can wait on it on the first
-    // frame
+
+
+
+
+
     VkFenceCreateInfo fenceCreateInfo = vkinit::fence_create_info(VK_FENCE_CREATE_SIGNALED_BIT);
     VK_CHECK(vkCreateFence(device, &fenceCreateInfo, nullptr, &immediateFence));
 
     mainDeletionQueue.push([=]() { vkDestroyFence(device, immediateFence, nullptr); });
-
-	VkPhysicalDeviceProperties deviceProperties {};
-	vkGetPhysicalDeviceProperties(physicalDevice, &deviceProperties);
-	timestampPeriodNanoseconds = deviceProperties.limits.timestampPeriod;
-	uint32_t queueFamilyCount = 0;
-	vkGetPhysicalDeviceQueueFamilyProperties(physicalDevice, &queueFamilyCount, nullptr);
-	std::vector<VkQueueFamilyProperties> queueProperties(queueFamilyCount);
-	vkGetPhysicalDeviceQueueFamilyProperties(physicalDevice, &queueFamilyCount, queueProperties.data());
-	timestampQueriesSupported = graphicsQueueFamily < queueProperties.size()
-		&& queueProperties[graphicsQueueFamily].timestampValidBits > 0;
-	if (timestampQueriesSupported) {
-		VkQueryPoolCreateInfo queryPoolInfo {.sType = VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO};
-		queryPoolInfo.queryType = VK_QUERY_TYPE_TIMESTAMP;
-		queryPoolInfo.queryCount = FrameOverlap * 2;
-		VK_CHECK(vkCreateQueryPool(device, &queryPoolInfo, nullptr, &timestampQueryPool));
-		mainDeletionQueue.push([=]() { vkDestroyQueryPool(device, timestampQueryPool, nullptr); });
-	}
 
     for (int i = 0; i < FrameOverlap; i++) {
 
@@ -917,30 +1018,33 @@ void VulkanEngine::initSyncStructures()
         VkSemaphoreCreateInfo semaphoreCreateInfo = vkinit::semaphore_create_info();
 
         VK_CHECK(vkCreateSemaphore(device, &semaphoreCreateInfo, nullptr, &frames[i].swapchainSemaphore));
-        VK_CHECK(vkCreateSemaphore(device, &semaphoreCreateInfo, nullptr, &frames[i].renderSemaphore));
 
         mainDeletionQueue.push([=]() {
             vkDestroyFence(device, frames[i].renderFence, nullptr);
             vkDestroySemaphore(device, frames[i].swapchainSemaphore, nullptr);
-            vkDestroySemaphore(device, frames[i].renderSemaphore, nullptr);
         });
     }
 }
 
 void VulkanEngine::initTerrain()
 {
-    const std::filesystem::path heightmapPath = "../../assets/heightmap.pgm";
+    const std::filesystem::path heightmapPath = executableResourcePath("assets/heightmap.pgm");
     try {
-        terrain = std::filesystem::exists(heightmapPath)
-            ? HeightField::loadPgm(heightmapPath, 20.0f)
-            : HeightField::procedural(128, 128, 2026);
+        if (std::filesystem::exists(heightmapPath)) {
+            terrain = HeightField::loadPgm(heightmapPath, 20.0f);
+            terrainSource = heightmapPath.string();
+        } else {
+            terrain = HeightField::procedural(128, 128, 2026);
+            terrainSource = "procedural(seed=2026, 128x128)";
+        }
     } catch (const std::exception& error) {
         fmt::println("Heightmap load failed ({}); using procedural terrain", error.what());
         terrain = HeightField::procedural(128, 128, 2026);
+        terrainSource = "procedural fallback(seed=2026, 128x128)";
     }
 
-    // Keep an untouched copy for comparison/reset. No erosion is precomputed:
-    // every terrain change from this point on is caused by a visible live droplet.
+
+
     initialTerrain = terrain;
     initialTerrainMass = terrain.totalHeight();
 
@@ -957,19 +1061,25 @@ void VulkanEngine::initTerrain()
     }
     terrainIndexCount = static_cast<uint32_t>(indices.size());
     terrainMesh = uploadMesh(indices, vertices);
-    // Terrain vertices live in persistently mapped memory so erosion can deform
-    // the rendered surface without recreating buffers every frame.
-    destroyBuffer(terrainMesh.vertexBuffer);
-    terrainMesh.vertexBuffer = createBuffer(vertices.size() * sizeof(Vertex),
-        VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT,
-        VMA_MEMORY_USAGE_CPU_TO_GPU);
-    terrainVertexData = terrainMesh.vertexBuffer.info.pMappedData;
-    memcpy(terrainVertexData, vertices.data(), vertices.size() * sizeof(Vertex));
-    VkBufferDeviceAddressInfo terrainAddress{.sType = VK_STRUCTURE_TYPE_BUFFER_DEVICE_ADDRESS_INFO,
-        .buffer = terrainMesh.vertexBuffer.buffer};
-    terrainMesh.vertexBufferAddress = vkGetBufferDeviceAddress(device, &terrainAddress);
 
-    // Six vertices and eight faces form a small 3D octahedron for every drop.
+
+    destroyBuffer(terrainMesh.vertexBuffer);
+    terrainMesh.vertexBuffer = {};
+    terrainMesh.vertexBufferAddress = 0;
+    for (size_t frameIndex = 0; frameIndex < FrameOverlap; ++frameIndex) {
+        terrainVertexBuffers[frameIndex] = createBuffer(vertices.size() * sizeof(Vertex),
+            VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT,
+            VMA_MEMORY_USAGE_CPU_TO_GPU);
+        terrainVertexData[frameIndex] = terrainVertexBuffers[frameIndex].info.pMappedData;
+        memcpy(terrainVertexData[frameIndex], vertices.data(), vertices.size() * sizeof(Vertex));
+        vmaFlushAllocation(allocator, terrainVertexBuffers[frameIndex].allocation, 0, VK_WHOLE_SIZE);
+        VkBufferDeviceAddressInfo terrainAddress {.sType = VK_STRUCTURE_TYPE_BUFFER_DEVICE_ADDRESS_INFO,
+            .buffer = terrainVertexBuffers[frameIndex].buffer};
+        terrainVertexAddresses[frameIndex] = vkGetBufferDeviceAddress(device, &terrainAddress);
+        terrainFrameDirty[frameIndex] = false;
+    }
+
+
     std::vector<Vertex> particleVertices(static_cast<size_t>(maxWaterParticles) * 6);
     std::vector<uint32_t> particleIndices;
     particleIndices.reserve(static_cast<size_t>(maxWaterParticles) * 24);
@@ -983,15 +1093,22 @@ void VulkanEngine::initTerrain()
     }
     waterParticleMesh = uploadMesh(particleIndices, particleVertices);
     destroyBuffer(waterParticleMesh.vertexBuffer);
-    waterParticleMesh.vertexBuffer = createBuffer(particleVertices.size() * sizeof(Vertex),
-        VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT,
-        VMA_MEMORY_USAGE_CPU_TO_GPU);
-    waterParticleVertexData = waterParticleMesh.vertexBuffer.info.pMappedData;
-    VkBufferDeviceAddressInfo waterAddress{.sType = VK_STRUCTURE_TYPE_BUFFER_DEVICE_ADDRESS_INFO,
-        .buffer = waterParticleMesh.vertexBuffer.buffer};
-    waterParticleMesh.vertexBufferAddress = vkGetBufferDeviceAddress(device, &waterAddress);
+    waterParticleMesh.vertexBuffer = {};
+    waterParticleMesh.vertexBufferAddress = 0;
+    for (size_t frameIndex = 0; frameIndex < FrameOverlap; ++frameIndex) {
+        waterParticleVertexBuffers[frameIndex] = createBuffer(particleVertices.size() * sizeof(Vertex),
+            VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT,
+            VMA_MEMORY_USAGE_CPU_TO_GPU);
+        waterParticleVertexData[frameIndex] = waterParticleVertexBuffers[frameIndex].info.pMappedData;
+        memcpy(waterParticleVertexData[frameIndex], particleVertices.data(), particleVertices.size() * sizeof(Vertex));
+        vmaFlushAllocation(allocator, waterParticleVertexBuffers[frameIndex].allocation, 0, VK_WHOLE_SIZE);
+        VkBufferDeviceAddressInfo waterAddress {.sType = VK_STRUCTURE_TYPE_BUFFER_DEVICE_ADDRESS_INFO,
+            .buffer = waterParticleVertexBuffers[frameIndex].buffer};
+        waterParticleVertexAddresses[frameIndex] = vkGetBufferDeviceAddress(device, &waterAddress);
+        waterParticleFrameDirty[frameIndex] = false;
+    }
 
-    realtimeErosion = std::make_unique<RealtimeErosionSimulator>(erosionParameters, maxWaterParticles, waterSpawnRate, 7391);
+    realtimeErosion = std::make_unique<RealtimeErosionSimulator>(erosionParameters, maxWaterParticles, waterSpawnRate, simulationSeed);
     realtimeErosion->setMaxDroplets(static_cast<uint32_t>(waterParticleLimit));
     fmt::println("Realtime terrain ready: no precomputed erosion; droplets will spawn at {} per second", waterSpawnRate);
 }
@@ -999,7 +1116,7 @@ void VulkanEngine::initTerrain()
 void VulkanEngine::updateRealtimeErosion(float deltaSeconds)
 {
     if (!realtimeErosion) return;
-	const auto simulationStart = std::chrono::steady_clock::now();
+    bool simulationAdvanced = false;
     if (!simulationPaused) {
         float remainingSimulationTime = std::clamp(deltaSeconds, 0.0f, 0.1f)
             * std::clamp(simulationTimeScale, 0.25f, 8.0f);
@@ -1007,41 +1124,48 @@ void VulkanEngine::updateRealtimeErosion(float deltaSeconds)
             const float step = std::min(remainingSimulationTime, 0.1f);
             realtimeErosion->update(terrain, step);
             remainingSimulationTime -= step;
+            simulationAdvanced = true;
         }
     }
-	const auto simulationEnd = std::chrono::steady_clock::now();
+    if (simulationAdvanced) markDynamicBuffersDirty();
     updateTerrainVertices();
     updateWaterParticleVertices();
-	const auto meshEnd = std::chrono::steady_clock::now();
-	stats.simulationTimeMs = std::chrono::duration<float, std::milli>(
-		simulationEnd - simulationStart).count();
-	stats.meshUpdateTimeMs = std::chrono::duration<float, std::milli>(
-		meshEnd - simulationEnd).count();
 }
 
 void VulkanEngine::updateTerrainVertices()
 {
-    if (!terrainVertexData) return;
-    std::span<Vertex> vertices(static_cast<Vertex*>(terrainVertexData), terrain.values().size());
+    const size_t frameIndex = static_cast<size_t>(frameNumber % FrameOverlap);
+    if (!terrainFrameDirty[frameIndex] || !terrainVertexData[frameIndex]) return;
+    std::span<Vertex> vertices(static_cast<Vertex*>(terrainVertexData[frameIndex]), terrain.values().size());
     terrainvis::buildTerrainVertices(terrain, visualSettings, vertices);
-    vmaFlushAllocation(allocator, terrainMesh.vertexBuffer.allocation, 0, VK_WHOLE_SIZE);
+    vmaFlushAllocation(allocator, terrainVertexBuffers[frameIndex].allocation, 0, VK_WHOLE_SIZE);
+    terrainFrameDirty[frameIndex] = false;
 }
 
 void VulkanEngine::updateWaterParticleVertices()
 {
-    if (!waterParticleVertexData || !realtimeErosion) return;
+    const size_t frameIndex = static_cast<size_t>(frameNumber % FrameOverlap);
+    if (!waterParticleFrameDirty[frameIndex] || !waterParticleVertexData[frameIndex] || !realtimeErosion) return;
     const auto& drops = realtimeErosion->droplets();
-    std::span<Vertex> vertices(static_cast<Vertex*>(waterParticleVertexData), static_cast<size_t>(maxWaterParticles) * 6);
+    std::span<Vertex> vertices(static_cast<Vertex*>(waterParticleVertexData[frameIndex]), static_cast<size_t>(maxWaterParticles) * 6);
     const uint32_t count = terrainvis::buildDropletVertices(terrain, drops, visualSettings, vertices);
     waterParticleIndexCount = count * 24;
-    vmaFlushAllocation(allocator, waterParticleMesh.vertexBuffer.allocation, 0, VK_WHOLE_SIZE);
+    const VkDeviceSize activeBytes = std::max<VkDeviceSize>(1, static_cast<VkDeviceSize>(count) * 6 * sizeof(Vertex));
+    vmaFlushAllocation(allocator, waterParticleVertexBuffers[frameIndex].allocation, 0, activeBytes);
+    waterParticleFrameDirty[frameIndex] = false;
+}
+
+void VulkanEngine::markDynamicBuffersDirty()
+{
+    terrainFrameDirty.fill(true);
+    waterParticleFrameDirty.fill(true);
 }
 
 void VulkanEngine::initImGui()
 {
-    // 1: create descriptor pool for IMGUI
-    //  the size of the pool is very oversize, but it's copied from imgui demo
-    //  itself.
+
+
+
     VkDescriptorPoolSize pool_sizes[] = { { VK_DESCRIPTOR_TYPE_SAMPLER, 1000 },
         { VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1000 },
         { VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, 1000 },
@@ -1064,26 +1188,27 @@ void VulkanEngine::initImGui()
     VkDescriptorPool imguiPool;
     VK_CHECK(vkCreateDescriptorPool(device, &pool_info, nullptr, &imguiPool));
 
-    // 2: initialize imgui library
 
-	// this initializes the core structures of imgui
+
+
 	ImGui::CreateContext();
 
-	// this initializes imgui for SDL
-	ImGui_ImplSDL2_InitForVulkan(window);
 
-	// this initializes imgui for Vulkan
+	if (!ImGui_ImplSDL2_InitForVulkan(window))
+		throw std::runtime_error("ImGui SDL2 backend initialization failed");
+
+
 	ImGui_ImplVulkan_InitInfo init_info = {};
 	init_info.Instance = instance;
 	init_info.PhysicalDevice = physicalDevice;
 	init_info.Device = device;
 	init_info.Queue = graphicsQueue;
 	init_info.DescriptorPool = imguiPool;
-	init_info.MinImageCount = 3;
-	init_info.ImageCount = 3;
+	init_info.MinImageCount = std::max(2u, static_cast<uint32_t>(swapchainImages.size()));
+	init_info.ImageCount = static_cast<uint32_t>(swapchainImages.size());
 	init_info.UseDynamicRendering = true;
 
-	//dynamic rendering parameters for imgui to use
+
 	init_info.PipelineRenderingCreateInfo = { .sType = VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO };
 	init_info.PipelineRenderingCreateInfo.colorAttachmentCount = 1;
 	init_info.PipelineRenderingCreateInfo.pColorAttachmentFormats = &swapchainImageFormat;
@@ -1091,13 +1216,16 @@ void VulkanEngine::initImGui()
 
 	init_info.MSAASamples = VK_SAMPLE_COUNT_1_BIT;
 
-	ImGui_ImplVulkan_Init(&init_info);
+	if (!ImGui_ImplVulkan_Init(&init_info))
+		throw std::runtime_error("ImGui Vulkan backend initialization failed");
 
 	ImGui_ImplVulkan_CreateFontsTexture();
 
-	// add the destroy the imgui created structures
+
 	mainDeletionQueue.push([=]() {
 		ImGui_ImplVulkan_Shutdown();
+		ImGui_ImplSDL2_Shutdown();
+		ImGui::DestroyContext();
 		vkDestroyDescriptorPool(device, imguiPool, nullptr);
 		});
 }
@@ -1137,7 +1265,7 @@ void VulkanEngine::initDescriptors()
 
     drawImageDescriptor = globalDescriptors.allocate(device, drawImageDescriptorLayout);
     {
-        DescriptorWriter writer;	
+        DescriptorWriter writer;
 		writer.write_image(0, drawImage.imageView, VK_NULL_HANDLE, VK_IMAGE_LAYOUT_GENERAL, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE);
         writer.update_set(device, drawImageDescriptor);
     }
@@ -1156,12 +1284,15 @@ void VulkanEngine::initDescriptors()
 
 void SimulationPipeline::build(VulkanEngine& engine)
 {
-	VkShaderModule fragmentShader;
-	if (!vkutil::load_shader_module("../../shaders/terrain.frag.spv", engine.device, &fragmentShader))
-		throw std::runtime_error("Failed to load terrain.frag.spv");
-	VkShaderModule vertexShader;
-	if (!vkutil::load_shader_module("../../shaders/terrain.vert.spv", engine.device, &vertexShader))
-		throw std::runtime_error("Failed to load terrain.vert.spv");
+	VkShaderModule fragmentShader{VK_NULL_HANDLE};
+	VkShaderModule vertexShader{VK_NULL_HANDLE};
+	try {
+		const std::filesystem::path fragmentPath = executableResourcePath("shaders/terrain.frag.spv");
+		if (!vkutil::load_shader_module(fragmentPath.string().c_str(), engine.device, &fragmentShader))
+			throw std::runtime_error("Failed to load terrain.frag.spv");
+		const std::filesystem::path vertexPath = executableResourcePath("shaders/terrain.vert.spv");
+		if (!vkutil::load_shader_module(vertexPath.string().c_str(), engine.device, &vertexShader))
+			throw std::runtime_error("Failed to load terrain.vert.spv");
 
 	VkPushConstantRange matrixRange{};
 	matrixRange.offset = 0;
@@ -1174,10 +1305,10 @@ void SimulationPipeline::build(VulkanEngine& engine)
 	mesh_layout_info.pPushConstantRanges = &matrixRange;
 	mesh_layout_info.pushConstantRangeCount = 1;
 
-	VK_CHECK(vkCreatePipelineLayout(engine.device, &mesh_layout_info, nullptr, &layout));
+		VK_CHECK(vkCreatePipelineLayout(engine.device, &mesh_layout_info, nullptr, &layout));
 
-	// build the stage-create-info for both vertex and fragment stages. This lets
-	// the pipeline know the shader modules per stage
+
+
 	PipelineBuilder pipelineBuilder;
 
 	pipelineBuilder.set_shaders(vertexShader, fragmentShader);
@@ -1194,21 +1325,36 @@ void SimulationPipeline::build(VulkanEngine& engine)
 
 	pipelineBuilder.enable_depthtest(true, VK_COMPARE_OP_GREATER_OR_EQUAL);
 
-	//render format
+
 	pipelineBuilder.set_color_attachment_format(engine.drawImage.imageFormat);
 	pipelineBuilder.set_depth_format(engine.depthImage.imageFormat);
 
-	// use the triangle layout we created
+
 	pipelineBuilder._pipelineLayout = layout;
 
-	// finally build the pipeline
-	pipeline = pipelineBuilder.build_pipeline(engine.device);
-	vkDestroyShaderModule(engine.device, fragmentShader, nullptr);
-	vkDestroyShaderModule(engine.device, vertexShader, nullptr);
+
+		pipeline = pipelineBuilder.build_pipeline(engine.device);
+		vkDestroyShaderModule(engine.device, fragmentShader, nullptr);
+		fragmentShader = VK_NULL_HANDLE;
+		vkDestroyShaderModule(engine.device, vertexShader, nullptr);
+		vertexShader = VK_NULL_HANDLE;
+	} catch (...) {
+		if (vertexShader != VK_NULL_HANDLE)
+			vkDestroyShaderModule(engine.device, vertexShader, nullptr);
+		if (fragmentShader != VK_NULL_HANDLE)
+			vkDestroyShaderModule(engine.device, fragmentShader, nullptr);
+		if (pipeline != VK_NULL_HANDLE) vkDestroyPipeline(engine.device, pipeline, nullptr);
+		if (layout != VK_NULL_HANDLE) vkDestroyPipelineLayout(engine.device, layout, nullptr);
+		pipeline = VK_NULL_HANDLE;
+		layout = VK_NULL_HANDLE;
+		throw;
+	}
 }
 
 void SimulationPipeline::destroy(VkDevice device)
 {
 	vkDestroyPipeline(device, pipeline, nullptr);
 	vkDestroyPipelineLayout(device, layout, nullptr);
+	pipeline = VK_NULL_HANDLE;
+	layout = VK_NULL_HANDLE;
 }

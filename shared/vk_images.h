@@ -1,5 +1,5 @@
 
-#pragma once 
+#pragma once
 
 #include <vulkan/vulkan.h>
 
@@ -9,4 +9,4 @@ void transition_image(VkCommandBuffer cmd, VkImage image, VkImageLayout currentL
 
 void copy_image_to_image(VkCommandBuffer cmd, VkImage source, VkImage destination,VkExtent2D srcSize, VkExtent2D dstSize);
 
-} // namespace vkutil
+}

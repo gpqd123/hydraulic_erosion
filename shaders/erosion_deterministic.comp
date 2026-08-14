@@ -1,0 +1,270 @@
+#version 460
+
+// Correctness-first GPU reference implementation.  There is intentionally one
+// invocation per fixed tick.  It advances droplets in stable work-item order,
+// matching runDeterministicCpuReference and eliminating height-map scatter races.
+layout(local_size_x = 1, local_size_y = 1, local_size_z = 1) in;
+
+struct DropletWork {
+    vec2 position;
+    uint spawnStep;
+    uint reserved;
+};
+
+struct DropletState {
+    vec2 position;
+    vec2 direction;
+    float speed;
+    float water;
+    float sediment;
+    float outflow;
+    uint age;
+    uint alive;
+    uint started;
+    uint reserved;
+};
+
+layout(std430, set = 0, binding = 0) buffer HeightBuffer {
+    float values[];
+} heights;
+
+layout(std430, set = 0, binding = 1) readonly buffer WorkBuffer {
+    DropletWork items[];
+} work;
+
+layout(std430, set = 0, binding = 2) buffer StateBuffer {
+    DropletState items[];
+} states;
+
+layout(std430, set = 0, binding = 3) buffer DiagnosticBuffer {
+    float totalEroded;
+    float totalDeposited;
+    float totalOutflow;
+    uint totalSteps;
+    uint totalActivated;
+    uint reserved0;
+    uint reserved1;
+    uint reserved2;
+} diagnostics;
+
+layout(push_constant) uniform PushConstants {
+    uint width;
+    uint height;
+    uint dropletCount;
+    uint tick;
+
+    uint maximumLifetime;
+    float capacityFactor;
+    float erosionRate;
+    float depositionRate;
+
+    float evaporationRate;
+    float erosionRadius;
+    float directionInertia;
+    float gravity;
+
+    float movementScale;
+    float maximumStep;
+    float minimumDownhillDrop;
+    float minimumSedimentCapacity;
+
+    float initialWater;
+    float initialSpeed;
+    uint reserved0;
+    uint reserved1;
+} constants;
+
+uint heightIndex(uint x, uint y)
+{
+    return y * constants.width + x;
+}
+
+vec3 sampleTerrain(vec2 position)
+{
+    float x = clamp(position.x, 0.0, float(constants.width - 1u));
+    float y = clamp(position.y, 0.0, float(constants.height - 1u));
+    uint x0 = min(uint(x), constants.width - 2u);
+    uint y0 = min(uint(y), constants.height - 2u);
+    float tx = x - float(x0);
+    float ty = y - float(y0);
+
+    float h00 = heights.values[heightIndex(x0, y0)];
+    float h10 = heights.values[heightIndex(x0 + 1u, y0)];
+    float h01 = heights.values[heightIndex(x0, y0 + 1u)];
+    float h11 = heights.values[heightIndex(x0 + 1u, y0 + 1u)];
+
+    float sampledHeight = h00 * (1.0 - tx) * (1.0 - ty)
+        + h10 * tx * (1.0 - ty)
+        + h01 * (1.0 - tx) * ty
+        + h11 * tx * ty;
+    float gradientX = (h10 - h00) * (1.0 - ty) + (h11 - h01) * ty;
+    float gradientY = (h01 - h00) * (1.0 - tx) + (h11 - h10) * tx;
+    return vec3(sampledHeight, gradientX, gradientY);
+}
+
+void depositAt(vec2 position, float amount)
+{
+    uint x0 = uint(position.x);
+    uint y0 = uint(position.y);
+    float tx = position.x - float(x0);
+    float ty = position.y - float(y0);
+
+    heights.values[heightIndex(x0, y0)] += amount * (1.0 - tx) * (1.0 - ty);
+    heights.values[heightIndex(x0 + 1u, y0)] += amount * tx * (1.0 - ty);
+    heights.values[heightIndex(x0, y0 + 1u)] += amount * (1.0 - tx) * ty;
+    heights.values[heightIndex(x0 + 1u, y0 + 1u)] += amount * tx * ty;
+    diagnostics.totalDeposited += amount;
+}
+
+float erodeAt(vec2 position, float amount)
+{
+    float radius = constants.erosionRadius;
+    int baseX = int(position.x);
+    int baseY = int(position.y);
+    float totalWeight = 0.0;
+
+    // The public API restricts the radius to <= 4 cells, matching these bounds.
+    for (int offsetY = -4; offsetY <= 4; ++offsetY) {
+        for (int offsetX = -4; offsetX <= 4; ++offsetX) {
+            int pixelX = baseX + offsetX;
+            int pixelY = baseY + offsetY;
+            if (pixelX < 0 || pixelY < 0
+                || pixelX >= int(constants.width) || pixelY >= int(constants.height)) {
+                continue;
+            }
+            float distanceToCell = length(vec2(float(pixelX), float(pixelY)) - position);
+            totalWeight += max(0.0, radius - distanceToCell);
+        }
+    }
+
+    if (totalWeight <= 0.0) {
+        uint pixelX = min(uint(floor(position.x + 0.5)), constants.width - 1u);
+        uint pixelY = min(uint(floor(position.y + 0.5)), constants.height - 1u);
+        uint index = heightIndex(pixelX, pixelY);
+        float removed = min(amount, max(heights.values[index], 0.0));
+        heights.values[index] -= removed;
+        diagnostics.totalEroded += removed;
+        return removed;
+    }
+
+    float removed = 0.0;
+    for (int offsetY = -4; offsetY <= 4; ++offsetY) {
+        for (int offsetX = -4; offsetX <= 4; ++offsetX) {
+            int pixelX = baseX + offsetX;
+            int pixelY = baseY + offsetY;
+            if (pixelX < 0 || pixelY < 0
+                || pixelX >= int(constants.width) || pixelY >= int(constants.height)) {
+                continue;
+            }
+            float distanceToCell = length(vec2(float(pixelX), float(pixelY)) - position);
+            float weight = max(0.0, radius - distanceToCell);
+            if (weight <= 0.0) {
+                continue;
+            }
+            uint index = heightIndex(uint(pixelX), uint(pixelY));
+            float taken = min(amount * weight / totalWeight, max(heights.values[index], 0.0));
+            heights.values[index] -= taken;
+            removed += taken;
+        }
+    }
+    diagnostics.totalEroded += removed;
+    return removed;
+}
+
+void finishDroplet(inout DropletState drop, bool leftTerrain)
+{
+    if (leftTerrain) {
+        diagnostics.totalOutflow += drop.sediment;
+        drop.outflow += drop.sediment;
+    } else if (drop.sediment > 0.0) {
+        depositAt(drop.position, drop.sediment);
+    }
+    drop.sediment = 0.0;
+    drop.water = 0.0;
+    drop.alive = 0u;
+}
+
+void activateDroplet(uint index, inout DropletState drop)
+{
+    drop.position = work.items[index].position;
+    drop.direction = vec2(0.0);
+    drop.speed = constants.initialSpeed;
+    drop.water = constants.initialWater;
+    drop.sediment = 0.0;
+    drop.outflow = 0.0;
+    drop.age = 0u;
+    drop.alive = 1u;
+    drop.started = 1u;
+    diagnostics.totalActivated += 1u;
+}
+
+void advanceDroplet(inout DropletState drop)
+{
+    vec3 oldSample = sampleTerrain(drop.position);
+    drop.direction = drop.direction * constants.directionInertia
+        - oldSample.yz * (1.0 - constants.directionInertia);
+    float directionLength = length(drop.direction);
+    if (directionLength < 1.0e-6) {
+        finishDroplet(drop, false);
+        return;
+    }
+    drop.direction /= directionLength;
+
+    float distanceToMove = min(drop.speed * constants.movementScale, constants.maximumStep);
+    vec2 nextPosition = drop.position + drop.direction * distanceToMove;
+    if (nextPosition.x < 0.0 || nextPosition.y < 0.0
+        || nextPosition.x >= float(constants.width - 1u)
+        || nextPosition.y >= float(constants.height - 1u)) {
+        finishDroplet(drop, true);
+        return;
+    }
+
+    float nextHeight = sampleTerrain(nextPosition).x;
+    float deltaHeight = nextHeight - oldSample.x;
+    if (deltaHeight >= -constants.minimumDownhillDrop) {
+        finishDroplet(drop, false);
+        return;
+    }
+
+    float capacity = max(
+        -deltaHeight * drop.speed * drop.water * constants.capacityFactor,
+        constants.minimumSedimentCapacity);
+    if (drop.sediment > capacity) {
+        float amount = (drop.sediment - capacity) * constants.depositionRate;
+        depositAt(drop.position, amount);
+        drop.sediment -= amount;
+    } else {
+        float amount = min(
+            (capacity - drop.sediment) * constants.erosionRate,
+            -deltaHeight);
+        drop.sediment += erodeAt(drop.position, amount);
+    }
+
+    drop.speed = sqrt(max(0.0, drop.speed * drop.speed - deltaHeight * constants.gravity));
+    drop.water *= 1.0 - constants.evaporationRate;
+    drop.position = nextPosition;
+    drop.age += 1u;
+    diagnostics.totalSteps += 1u;
+
+    if (drop.age >= constants.maximumLifetime || drop.water < 0.01) {
+        finishDroplet(drop, false);
+    }
+}
+
+void main()
+{
+    if (gl_GlobalInvocationID.x != 0u) {
+        return;
+    }
+
+    for (uint index = 0u; index < constants.dropletCount; ++index) {
+        DropletState drop = states.items[index];
+        if (drop.started == 0u && constants.tick >= work.items[index].spawnStep) {
+            activateDroplet(index, drop);
+        }
+        if (drop.alive != 0u) {
+            advanceDroplet(drop);
+        }
+        states.items[index] = drop;
+    }
+}

@@ -1,9 +1,11 @@
 #pragma once
 
+#include <array>
 #include <deque>
 #include <functional>
 #include <memory>
 #include <span>
+#include <string>
 #include <vector>
 
 #include <vk_mem_alloc.h>
@@ -42,7 +44,6 @@ struct RenderObject {
 
 struct FrameData {
     VkSemaphore swapchainSemaphore {VK_NULL_HANDLE};
-    VkSemaphore renderSemaphore {VK_NULL_HANDLE};
     VkFence renderFence {VK_NULL_HANDLE};
     DescriptorAllocatorGrowable descriptors;
     DeletionQueue deletionQueue;
@@ -53,11 +54,9 @@ struct FrameData {
 struct EngineStats {
     float frameTimeMs {};
     float simulationTimeMs {};
-    float meshUpdateTimeMs {};
-    float gpuFrameTimeMs {};
     int triangleCount {};
     int drawCallCount {};
-    float commandRecordTimeMs {};
+    float commandRecordingTimeMs {};
 };
 
 class VulkanEngine;
@@ -73,6 +72,8 @@ struct SimulationPipeline {
 class VulkanEngine {
 public:
     static constexpr unsigned int FrameOverlap = 2;
+
+    ~VulkanEngine() { cleanup(); }
 
     bool initialized {false};
     int frameNumber {};
@@ -94,6 +95,10 @@ public:
     VkExtent2D drawExtent {};
     std::vector<VkImage> swapchainImages;
     std::vector<VkImageView> swapchainImageViews;
+    // Presentation may still be waiting after the submitting frame fence has
+    // signalled. Index the signal semaphore by acquired swapchain image so it is
+    // not reused until that image is acquired again.
+    std::vector<VkSemaphore> renderFinishedSemaphores;
 
     DescriptorAllocator globalDescriptors;
     VkDescriptorSet drawImageDescriptor {VK_NULL_HANDLE};
@@ -113,29 +118,33 @@ public:
     VkFence immediateFence {VK_NULL_HANDLE};
     VkCommandBuffer immediateCommandBuffer {VK_NULL_HANDLE};
     VkCommandPool immediateCommandPool {VK_NULL_HANDLE};
-    VkQueryPool timestampQueryPool {VK_NULL_HANDLE};
-    float timestampPeriodNanoseconds {1.0f};
-    bool timestampQueriesSupported {false};
 
     GPUMeshBuffers terrainMesh {};
     GPUMeshBuffers waterParticleMesh {};
     uint32_t terrainIndexCount {};
     uint32_t waterParticleIndexCount {};
     uint32_t maxWaterParticles {4096};
-    void* terrainVertexData {};
-    void* waterParticleVertexData {};
+    std::array<AllocatedBuffer, FrameOverlap> terrainVertexBuffers {};
+    std::array<AllocatedBuffer, FrameOverlap> waterParticleVertexBuffers {};
+    std::array<VkDeviceAddress, FrameOverlap> terrainVertexAddresses {};
+    std::array<VkDeviceAddress, FrameOverlap> waterParticleVertexAddresses {};
+    std::array<void*, FrameOverlap> terrainVertexData {};
+    std::array<void*, FrameOverlap> waterParticleVertexData {};
+    std::array<bool, FrameOverlap> terrainFrameDirty {true, true};
+    std::array<bool, FrameOverlap> waterParticleFrameDirty {true, true};
 
     HeightField terrain;
     HeightField initialTerrain;
     double initialTerrainMass {};
     std::unique_ptr<RealtimeErosionSimulator> realtimeErosion;
     ErosionParameters erosionParameters;
-    int erosionPresetIndex {1};
     terrainvis::Settings visualSettings;
+    std::string terrainSource;
     bool simulationPaused {false};
     float simulationTimeScale {1.0f};
     float waterSpawnRate {20.0f};
     int waterParticleLimit {128};
+    uint32_t simulationSeed {7391};
     std::vector<RenderObject> drawCommands;
 
     GPUSceneData sceneData;
@@ -149,11 +158,11 @@ public:
     void init();
     void run();
     void cleanup();
-    void draw();
+    void draw(float simulationDeltaSeconds);
     void drawMain(VkCommandBuffer commandBuffer);
     void drawImGui(VkCommandBuffer commandBuffer, VkImageView targetImageView);
     void drawGeometry(VkCommandBuffer commandBuffer);
-    void updateScene();
+    void updateScene(float simulationDeltaSeconds);
 
     GPUMeshBuffers uploadMesh(std::span<uint32_t> indices, std::span<Vertex> vertices);
     FrameData& currentFrame();
@@ -179,5 +188,6 @@ private:
     void updateRealtimeErosion(float deltaSeconds);
     void updateTerrainVertices();
     void updateWaterParticleVertices();
+    void markDynamicBuffersDirty();
     void drawSimulationUi();
 };

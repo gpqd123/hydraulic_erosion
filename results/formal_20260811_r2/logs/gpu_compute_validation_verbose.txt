@@ -1,0 +1,46 @@
+UpdateCTestConfiguration  from :D:/code/vulkan/hydraulic_erosion/build/vs2022/DartConfiguration.tcl
+Parse Config file:D:/code/vulkan/hydraulic_erosion/build/vs2022/DartConfiguration.tcl
+Test project D:/code/vulkan/hydraulic_erosion/build/vs2022
+Constructing a list of tests
+Done constructing a list of tests
+Updating test list for fixtures
+Added 0 tests to meet fixture requirements
+Checking test dependency graph...
+Checking test dependency graph end
+test 4
+    Start 4: erosion_gpu_benchmark_validation
+
+4: Test command: D:\code\vulkan\hydraulic_erosion\build\vs2022\runtime\bin\Debug\erosion_gpu_benchmark.exe "--size" "32" "--droplets" "16" "--steps" "60" "--warmup" "0" "--repetitions" "2" "--seed" "1" "--verify" "--validation" "--shader" "D:/code/vulkan/hydraulic_erosion/build/vs2022/runtime/shaders/erosion_deterministic.comp.spv"
+4: Working Directory: D:/code/vulkan/hydraulic_erosion/build/vs2022/runtime/bin/Debug
+4: Test timeout computed to be: 90
+4: Vulkan validation enabled: warnings and errors will be reported
+4: run 1/2: CPU kernel 0.6612 ms, GPU kernel 3.0889 ms, RMSE 1.99275e-06
+4: run 2/2: CPU kernel 0.6559 ms, GPU kernel 3.06685 ms, RMSE 1.99275e-06
+4: device: NVIDIA GeForce RTX 5060 Laptop GPU
+4: median CPU kernel: 0.6585 ms
+4: median CPU end-to-end: 0.6709 ms
+4: median GPU kernel timestamp: 3.0779 ms
+4: median kernel speedup (CPU/GPU): 0.2140x
+4: median GPU end-to-end: 6.0226 ms
+4: median end-to-end speedup (CPU/GPU): 0.1130x
+4: last RMSE/max diff: 0.0000 / 0.0000
+4: last CPU/GPU mass error: -0.0000 / -0.0000
+4: last CPU height/droplet hashes: 13d573c2b587dfcb / 78d05bf9d6586037
+4: last GPU height/droplet hashes: 26add8ccc4cbb2aa / a843187183e8d789
+4: Vulkan validation summary: 0 error(s), 0 warning(s)
+4: repeatability hashes: passed within each backend
+4: verification: passed
+1/1 Test #4: erosion_gpu_benchmark_validation ...   Passed    0.34 sec
+
+The following tests passed:
+	erosion_gpu_benchmark_validation
+
+100% tests passed, 0 tests failed out of 1
+
+Label Time Summary:
+gpu            =   0.34 sec*proc (1 test)
+integration    =   0.34 sec*proc (1 test)
+smoke          =   0.34 sec*proc (1 test)
+validation     =   0.34 sec*proc (1 test)
+
+Total Test time (real) =   0.35 sec

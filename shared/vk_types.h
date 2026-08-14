@@ -1,6 +1,6 @@
 #pragma once
 
-#include <cstdlib>
+#include <stdexcept>
 
 #include <vulkan/vulkan.h>
 #include <vulkan/vk_enum_string_helper.h>
@@ -11,17 +11,17 @@
 #include <glm/mat4x4.hpp>
 #include <glm/vec4.hpp>
 struct AllocatedImage {
-    VkImage image;
-    VkImageView imageView;
-    VmaAllocation allocation;
-    VkExtent3D imageExtent;
-    VkFormat imageFormat;
+    VkImage image {VK_NULL_HANDLE};
+    VkImageView imageView {VK_NULL_HANDLE};
+    VmaAllocation allocation {};
+    VkExtent3D imageExtent {};
+    VkFormat imageFormat {VK_FORMAT_UNDEFINED};
 };
 
 struct AllocatedBuffer {
-    VkBuffer buffer;
-    VmaAllocation allocation;
-    VmaAllocationInfo info;
+    VkBuffer buffer {VK_NULL_HANDLE};
+    VmaAllocation allocation {};
+    VmaAllocationInfo info {};
 };
 
 struct GPUSceneData {
@@ -38,7 +38,7 @@ struct GPUMeshBuffers {
 
     AllocatedBuffer indexBuffer;
     AllocatedBuffer vertexBuffer;
-    VkDeviceAddress vertexBufferAddress;
+    VkDeviceAddress vertexBufferAddress {};
 };
 
 struct GPUDrawPushConstants {
@@ -48,8 +48,7 @@ struct GPUDrawPushConstants {
 #define VK_CHECK(x)                                                     \
     do {                                                                \
         VkResult err = x;                                               \
-        if (err) {                                                      \
-             fmt::print("Detected Vulkan error: {}", string_VkResult(err)); \
-            abort();                                                    \
-        }                                                               \
+        if (err != VK_SUCCESS)                                          \
+            throw std::runtime_error(fmt::format(                        \
+                "Vulkan call failed: {}", string_VkResult(err)));       \
     } while (0)

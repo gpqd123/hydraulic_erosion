@@ -1,11 +1,11 @@
-﻿#pragma once
+#pragma once
 
 #include <vector>
 #include <vk_types.h>
 #include <deque>
 #include <span>
 
-//> descriptor_layout
+
 struct DescriptorLayoutBuilder {
 
     std::vector<VkDescriptorSetLayoutBinding> bindings;
@@ -14,23 +14,23 @@ struct DescriptorLayoutBuilder {
     void clear();
     VkDescriptorSetLayout build(VkDevice device, VkShaderStageFlags shaderStages, void* pNext = nullptr, VkDescriptorSetLayoutCreateFlags flags = 0);
 };
-//< descriptor_layout
-// 
-//> writer
+
+
+
 struct DescriptorWriter {
     std::deque<VkDescriptorImageInfo> imageInfos;
     std::deque<VkDescriptorBufferInfo> bufferInfos;
     std::vector<VkWriteDescriptorSet> writes;
 
     void write_image(int binding,VkImageView image,VkSampler sampler , VkImageLayout layout, VkDescriptorType type);
-    void write_buffer(int binding,VkBuffer buffer,size_t size, size_t offset,VkDescriptorType type); 
+    void write_buffer(int binding,VkBuffer buffer,size_t size, size_t offset,VkDescriptorType type);
 
     void clear();
     void update_set(VkDevice device, VkDescriptorSet set);
 };
-//< writer
-// 
-//> descriptor_allocator
+
+
+
 struct DescriptorAllocator {
 
     struct PoolSizeRatio{
@@ -46,9 +46,9 @@ struct DescriptorAllocator {
 
     VkDescriptorSet allocate(VkDevice device, VkDescriptorSetLayout layout);
 };
-//< descriptor_allocator
 
-//> descriptor_allocator_grow
+
+
 struct DescriptorAllocatorGrowable {
 public:
 	struct PoolSizeRatio {
@@ -71,4 +71,3 @@ private:
 	uint32_t setsPerPool;
 
 };
-//< descriptor_allocator_grow

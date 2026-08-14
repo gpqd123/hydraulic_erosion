@@ -1,45 +1,115 @@
-cmake_minimum_required (VERSION 3.21)
+cmake_minimum_required(VERSION 3.25)
 
-project ("hydraulic_erosion")
+project(hydraulic_erosion VERSION 0.1.0 LANGUAGES C CXX)
 
 include(CTest)
-find_package(Vulkan REQUIRED)
+include(GNUInstallDirs)
 
+option(EROSION_BUILD_BENCHMARKS "Build the headless CPU benchmark" ON)
+
+set(CMAKE_CXX_EXTENSIONS OFF)
+
+find_package(Vulkan REQUIRED)
+find_program(
+  GLSL_VALIDATOR
+  NAMES glslangValidator glslangValidator.exe
+  HINTS
+    "$ENV{VULKAN_SDK}/Bin"
+    "$ENV{VULKAN_SDK}/Bin32"
+    /usr/bin
+    /usr/local/bin
+  REQUIRED
+  DOC "Path to the Vulkan SDK glslangValidator executable"
+)
+
+# Configure vendored dependencies before changing the project's output layout.
+# SDL keeps its own build-tree location and is copied beside the application by
+# the post-build rule in src/CMakeLists.txt.
 add_subdirectory(third_party)
 
-set (CMAKE_RUNTIME_OUTPUT_DIRECTORY "${PROJECT_SOURCE_DIR}/bin")
-set (CMAKE_LIBRARY_OUTPUT_DIRECTORY "${PROJECT_SOURCE_DIR}/bin")
+# A stable runtime tree keeps generated resources out of the source tree while
+# preserving the layout currently expected by vk_engine.cpp:
+#   runtime/bin/<Config>/hydraulic_erosion.exe
+#   runtime/shaders/*.spv
+#   runtime/assets/*
+set(EROSION_RUNTIME_ROOT "${CMAKE_BINARY_DIR}/runtime")
+set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${EROSION_RUNTIME_ROOT}/bin")
+set(CMAKE_LIBRARY_OUTPUT_DIRECTORY "${EROSION_RUNTIME_ROOT}/lib")
+
+set(EROSION_SHADER_SOURCE_DIR "${PROJECT_SOURCE_DIR}/shaders")
+set(EROSION_SHADER_OUTPUT_DIR "${EROSION_RUNTIME_ROOT}/shaders")
+
+file(GLOB_RECURSE GLSL_SOURCE_FILES CONFIGURE_DEPENDS
+  "${EROSION_SHADER_SOURCE_DIR}/*.frag"
+  "${EROSION_SHADER_SOURCE_DIR}/*.vert"
+  "${EROSION_SHADER_SOURCE_DIR}/*.comp"
+)
+file(GLOB_RECURSE GLSL_INCLUDE_FILES CONFIGURE_DEPENDS
+  "${EROSION_SHADER_SOURCE_DIR}/*.glsl"
+)
+list(SORT GLSL_SOURCE_FILES)
+list(SORT GLSL_INCLUDE_FILES)
+
+set(SPIRV_BINARY_FILES)
+foreach(GLSL IN LISTS GLSL_SOURCE_FILES)
+  file(RELATIVE_PATH GLSL_RELATIVE_PATH "${EROSION_SHADER_SOURCE_DIR}" "${GLSL}")
+  set(SPIRV "${EROSION_SHADER_OUTPUT_DIR}/${GLSL_RELATIVE_PATH}.spv")
+  get_filename_component(SPIRV_DIRECTORY "${SPIRV}" DIRECTORY)
+
+  add_custom_command(
+    OUTPUT "${SPIRV}"
+    COMMAND "${CMAKE_COMMAND}" -E make_directory "${SPIRV_DIRECTORY}"
+    COMMAND "${GLSL_VALIDATOR}"
+      -V
+      --target-env vulkan1.3
+      "-I${EROSION_SHADER_SOURCE_DIR}"
+      "${GLSL}"
+      -o "${SPIRV}"
+    DEPENDS "${GLSL}" ${GLSL_INCLUDE_FILES}
+    COMMENT "Compiling shader ${GLSL_RELATIVE_PATH}"
+    VERBATIM
+  )
+  list(APPEND SPIRV_BINARY_FILES "${SPIRV}")
+endforeach()
+
+add_custom_target(Shaders DEPENDS ${SPIRV_BINARY_FILES})
 
 add_subdirectory(shared)
-
 add_subdirectory(src)
-find_program(GLSL_VALIDATOR glslangValidator HINTS /usr/bin /usr/local/bin $ENV{VULKAN_SDK}/Bin/ $ENV{VULKAN_SDK}/Bin32/)
-if(NOT GLSL_VALIDATOR)
-  message(FATAL_ERROR "glslangValidator was not found. Install the Vulkan SDK or set VULKAN_SDK.")
+
+if(EROSION_BUILD_BENCHMARKS)
+  add_subdirectory(benchmarks)
 endif()
 
-file(GLOB_RECURSE GLSL_SOURCE_FILES
-    "${PROJECT_SOURCE_DIR}/shaders/*.frag"
-    "${PROJECT_SOURCE_DIR}/shaders/*.vert"
-    "${PROJECT_SOURCE_DIR}/shaders/*.comp"
-    )
+# Keep runtime resources beside each installed configuration's executables so
+# executable-relative shader and asset lookup behaves like the build tree.
+install(
+  FILES ${SPIRV_BINARY_FILES}
+  DESTINATION "bin/$<CONFIG>/shaders"
+  COMPONENT Runtime
+)
+install(
+  DIRECTORY "${EROSION_SHADER_SOURCE_DIR}/"
+  DESTINATION shaders
+  COMPONENT Development
+  FILES_MATCHING
+    PATTERN "*.comp"
+    PATTERN "*.vert"
+    PATTERN "*.frag"
+    PATTERN "*.glsl"
+)
+install(
+  DIRECTORY "${PROJECT_SOURCE_DIR}/assets/"
+  DESTINATION "bin/$<CONFIG>/assets"
+  COMPONENT Runtime
+  OPTIONAL
+)
 
-foreach(GLSL ${GLSL_SOURCE_FILES})
-  message(STATUS "BUILDING SHADER")
-  get_filename_component(FILE_NAME ${GLSL} NAME)
-  set(SPIRV "${PROJECT_SOURCE_DIR}/shaders/${FILE_NAME}.spv")
-  message(STATUS ${GLSL})
-  message(STATUS COMMAND ${GLSL_VALIDATOR} -V ${GLSL} -o ${SPIRV})
-  add_custom_command(
-    OUTPUT ${SPIRV}
-    COMMAND ${GLSL_VALIDATOR} -V ${GLSL} -o ${SPIRV}
-    DEPENDS ${GLSL})
-  list(APPEND SPIRV_BINARY_FILES ${SPIRV})
-endforeach(GLSL)
-
-add_custom_target(
-    Shaders 
-    DEPENDS ${SPIRV_BINARY_FILES}
-    )
-
-add_dependencies(hydraulic_erosion Shaders)
+if(TARGET SDL2)
+  install(
+    TARGETS SDL2
+    RUNTIME DESTINATION "bin/$<CONFIG>"
+    LIBRARY DESTINATION "${CMAKE_INSTALL_LIBDIR}"
+    COMPONENT Runtime
+  )
+endif()

@@ -1,3 +1,20 @@
-*.blend  -delta
-*.glb  -delta
-*.spv  -delta
+* text=auto
+
+*.cpp text eol=lf
+*.h text eol=lf
+*.glsl text eol=lf
+*.comp text eol=lf
+*.vert text eol=lf
+*.frag text eol=lf
+*.md text eol=lf
+*.py text eol=lf
+*.ps1 text eol=lf
+*.json text eol=lf
+*.csv text eol=lf
+
+*.blend binary
+*.glb binary
+*.spv binary
+*.png binary
+*.jpg binary
+*.jpeg binary

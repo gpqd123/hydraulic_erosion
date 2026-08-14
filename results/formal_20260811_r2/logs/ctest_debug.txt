@@ -1,0 +1,22 @@
+Test project D:/code/vulkan/hydraulic_erosion/build/vs2022
+    Start 1: terrain_erosion_tests
+1/4 Test #1: terrain_erosion_tests ..............   Passed    0.04 sec
+    Start 2: erosion_cpu_benchmark_smoke
+2/4 Test #2: erosion_cpu_benchmark_smoke ........   Passed    0.02 sec
+    Start 3: erosion_gpu_benchmark_verify
+3/4 Test #3: erosion_gpu_benchmark_verify .......   Passed    0.28 sec
+    Start 4: erosion_gpu_benchmark_validation
+4/4 Test #4: erosion_gpu_benchmark_validation ...   Passed    0.29 sec
+
+100% tests passed, 0 tests failed out of 4
+
+Label Time Summary:
+benchmark      =   0.02 sec*proc (1 test)
+cpu            =   0.06 sec*proc (2 tests)
+gpu            =   0.57 sec*proc (2 tests)
+integration    =   0.57 sec*proc (2 tests)
+smoke          =   0.31 sec*proc (2 tests)
+unit           =   0.04 sec*proc (1 test)
+validation     =   0.29 sec*proc (1 test)
+
+Total Test time (real) =   0.64 sec

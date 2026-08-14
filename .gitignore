@@ -9,6 +9,12 @@ CMakeFiles/
 CMakeCache.txt
 cmake_install.cmake
 CTestTestfile.cmake
+compile_commands.json
+Makefile
+build.ninja
+.ninja_deps
+.ninja_log
+Testing/
 
 # Compiler, linker, debugger and IDE state
 *.obj
@@ -37,6 +43,11 @@ CTestTestfile.cmake
 .env.*
 *.local
 *.tmp
+
+# Operating-system metadata
+.DS_Store
+Thumbs.db
+Desktop.ini
 
 # Local assets
 /assets/brickadia/

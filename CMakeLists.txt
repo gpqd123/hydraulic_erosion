@@ -22,16 +22,16 @@ find_program(
   DOC "Path to the Vulkan SDK glslangValidator executable"
 )
 
-# Configure vendored dependencies before changing the project's output layout.
-# SDL keeps its own build-tree location and is copied beside the application by
-# the post-build rule in src/CMakeLists.txt.
+
+
+
 add_subdirectory(third_party)
 
-# A stable runtime tree keeps generated resources out of the source tree while
-# preserving the layout currently expected by vk_engine.cpp:
-#   runtime/bin/<Config>/hydraulic_erosion.exe
-#   runtime/shaders/*.spv
-#   runtime/assets/*
+
+
+
+
+
 set(EROSION_RUNTIME_ROOT "${CMAKE_BINARY_DIR}/runtime")
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${EROSION_RUNTIME_ROOT}/bin")
 set(CMAKE_LIBRARY_OUTPUT_DIRECTORY "${EROSION_RUNTIME_ROOT}/lib")
@@ -81,8 +81,8 @@ if(EROSION_BUILD_BENCHMARKS)
   add_subdirectory(benchmarks)
 endif()
 
-# Keep runtime resources beside each installed configuration's executables so
-# executable-relative shader and asset lookup behaves like the build tree.
+
+
 install(
   FILES ${SPIRV_BINARY_FILES}
   DESTINATION "bin/$<CONFIG>/shaders"

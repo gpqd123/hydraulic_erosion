@@ -95,9 +95,9 @@ public:
     VkExtent2D drawExtent {};
     std::vector<VkImage> swapchainImages;
     std::vector<VkImageView> swapchainImageViews;
-    // Presentation may still be waiting after the submitting frame fence has
-    // signalled. Index the signal semaphore by acquired swapchain image so it is
-    // not reused until that image is acquired again.
+
+
+
     std::vector<VkSemaphore> renderFinishedSemaphores;
 
     DescriptorAllocator globalDescriptors;

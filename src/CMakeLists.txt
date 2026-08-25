@@ -7,9 +7,7 @@ add_library(hydraulic_erosion::core ALIAS terrain_erosion_core)
 target_compile_features(terrain_erosion_core PUBLIC cxx_std_20)
 target_include_directories(terrain_erosion_core PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 
-# Compile the deterministic Vulkan backend as a separately consumable library.
-# Keeping it independent prevents the renderer or CPU benchmark from silently
-# becoming a GPU benchmark; a comparison executable must opt into this target.
+
 add_library(erosion_gpu_backend STATIC
   gpu_erosion.h
   gpu_erosion.cpp
@@ -30,8 +28,7 @@ add_executable(hydraulic_erosion
 
 target_compile_features(hydraulic_erosion PRIVATE cxx_std_20)
 if(MSVC)
-  # Vendored Vulkan headers contain UTF-8 comments. Compile this translation
-  # unit as UTF-8 so localized Windows code pages do not produce C4819 noise.
+
   target_compile_options(hydraulic_erosion PRIVATE /utf-8)
 endif()
 set_property(
@@ -49,7 +46,7 @@ target_link_libraries(
     imgui
 )
 
-# A normal application build must never run with stale SPIR-V files.
+
 add_dependencies(hydraulic_erosion Shaders)
 
 if(BUILD_TESTING)
@@ -64,8 +61,7 @@ if(BUILD_TESTING)
   )
 endif()
 
-# SDL is a shared library on Windows. Generator expressions make this include
-# any future shared runtime dependency without hard-coding a filename.
+
 add_custom_command(TARGET hydraulic_erosion POST_BUILD
   COMMAND "${CMAKE_COMMAND}" -E copy
     $<TARGET_RUNTIME_DLLS:hydraulic_erosion>
@@ -79,8 +75,7 @@ add_custom_command(TARGET hydraulic_erosion POST_BUILD
   VERBATIM
 )
 
-# Heightmaps are optional today (the application has a procedural fallback),
-# but copy the complete asset directory when it exists at configure time.
+
 if(EXISTS "${PROJECT_SOURCE_DIR}/assets")
   add_custom_command(TARGET hydraulic_erosion POST_BUILD
     COMMAND "${CMAKE_COMMAND}" -E copy_directory

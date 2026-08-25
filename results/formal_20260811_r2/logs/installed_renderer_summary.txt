@@ -1,4 +1,0 @@
-Installed renderer smoke
-Frames: 60
-Exit code: 0
-Acceptance: exit code 0

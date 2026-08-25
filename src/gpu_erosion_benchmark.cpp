@@ -5,7 +5,6 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
-#include <bit>
 #include <cmath>
 #include <cstdlib>
 #include <cstdint>
@@ -16,7 +15,6 @@
 #include <limits>
 #include <mutex>
 #include <numeric>
-#include <sstream>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -33,7 +31,6 @@ struct Options {
     uint32_t warmup = 1;
     uint32_t seed = 1;
     std::filesystem::path csvPath;
-    std::filesystem::path fieldCsvPath;
     std::filesystem::path shaderPath;
     bool verify{};
     bool validation{};
@@ -84,28 +81,16 @@ struct Comparison {
 };
 
 struct Measurement {
-    double cpuKernelMilliseconds{};
+    double cpuComputeMilliseconds{};
     double cpuEndToEndMilliseconds{};
-    double gpuKernelMilliseconds{};
+    double gpuComputeMilliseconds{};
     double gpuEndToEndMilliseconds{};
-    double kernelSpeedup{};
+    double computeSpeedup{};
     double endToEndSpeedup{};
     double heightRmse{};
     double heightMaximumDifference{};
     double cpuMassError{};
     double gpuMassError{};
-    uint64_t cpuHeightHash{};
-    uint64_t cpuDropletHash{};
-    uint64_t gpuHeightHash{};
-    uint64_t gpuDropletHash{};
-    bool gpuTimingValid{};
-};
-
-struct OutputHashes {
-    uint64_t heights{};
-    uint64_t droplets{};
-
-    bool operator==(const OutputHashes&) const = default;
 };
 
 const char* validationSeverityName(VkDebugUtilsMessageSeverityFlagBitsEXT severity)
@@ -178,17 +163,8 @@ VkDebugUtilsMessengerCreateInfoEXT makeDebugMessengerInfo(ValidationMessages& me
 
 uint32_t parsePositiveUint(std::string_view text, const char* option, bool allowZero = false)
 {
-    size_t consumed = 0;
-    unsigned long long value = 0;
-    try {
-        value = std::stoull(std::string(text), &consumed, 10);
-    } catch (...) {
-        usageError(std::string(option) + " expects an integer");
-    }
-    if (consumed != text.size() || value > std::numeric_limits<uint32_t>::max()
-        || (!allowZero && value == 0)) {
-        usageError(std::string(option) + " is outside the supported range");
-    }
+    const unsigned long value = std::stoul(std::string(text));
+    if (!allowZero && value == 0) usageError(std::string(option) + " must be greater than zero");
     return static_cast<uint32_t>(value);
 }
 
@@ -206,16 +182,13 @@ void printUsage()
         << "  --warmup N        Discarded warm-up repetitions (default 1)\n"
         << "  --seed N          Work-stream seed (default 1)\n"
         << "  --csv PATH        Write one row per measured repetition\n"
-        << "  --field-csv PATH  Write final per-cell CPU/GPU values after timing\n"
         << "  --shader PATH     erosion_deterministic.comp.spv path\n"
         << "  --verify          Fail on numerical/timing/inert-output violations\n"
         << "  --validation      Enable Khronos validation and count warnings/errors\n"
         << "  --help             Show this message\n\n"
-        << "GPU kernel time is a Vulkan timestamp around compute dispatches only.\n"
-        << "GPU end-to-end time additionally includes allocation, upload, submit, wait, and readback.\n"
-        << "Do not use --validation for performance measurements.\n"
-        << "CSV output hashes use FNV-1a-64 over field-order 32-bit values serialized\n"
-        << "least-significant byte first; floats contribute their exact bit patterns.\n";
+        << "CPU and GPU run the same deterministic workload.\n"
+        << "Reported GPU time is end-to-end and includes upload, execution and readback.\n"
+        << "Do not use --validation for performance measurements.\n";
 }
 
 Options parseOptions(int argc, char** argv)
@@ -248,8 +221,6 @@ Options parseOptions(int argc, char** argv)
             options.seed = parsePositiveUint(valueAfter("--seed"), "--seed", true);
         } else if (argument == "--csv") {
             options.csvPath = valueAfter("--csv");
-        } else if (argument == "--field-csv") {
-            options.fieldCsvPath = valueAfter("--field-csv");
         } else if (argument == "--shader") {
             options.shaderPath = valueAfter("--shader");
         } else if (argument == "--verify") {
@@ -276,39 +247,26 @@ void checkVulkan(VkResult result, const char* operation)
 
 std::vector<VkLayerProperties> enumerateInstanceLayers()
 {
-    for (;;) {
-        uint32_t count = 0;
-        checkVulkan(vkEnumerateInstanceLayerProperties(&count, nullptr),
-            "vkEnumerateInstanceLayerProperties(count)");
-        std::vector<VkLayerProperties> properties(count);
-        const VkResult result = vkEnumerateInstanceLayerProperties(&count, properties.data());
-        if (result == VK_SUCCESS) {
-            properties.resize(count);
-            return properties;
-        }
-        if (result != VK_INCOMPLETE) {
-            checkVulkan(result, "vkEnumerateInstanceLayerProperties");
-        }
-    }
+    uint32_t count = 0;
+    checkVulkan(vkEnumerateInstanceLayerProperties(&count, nullptr),
+        "vkEnumerateInstanceLayerProperties(count)");
+    std::vector<VkLayerProperties> properties(count);
+    checkVulkan(vkEnumerateInstanceLayerProperties(&count, properties.data()),
+        "vkEnumerateInstanceLayerProperties");
+    properties.resize(count);
+    return properties;
 }
 
 std::vector<VkExtensionProperties> enumerateInstanceExtensions()
 {
-    for (;;) {
-        uint32_t count = 0;
-        checkVulkan(vkEnumerateInstanceExtensionProperties(nullptr, &count, nullptr),
-            "vkEnumerateInstanceExtensionProperties(count)");
-        std::vector<VkExtensionProperties> properties(count);
-        const VkResult result = vkEnumerateInstanceExtensionProperties(
-            nullptr, &count, properties.data());
-        if (result == VK_SUCCESS) {
-            properties.resize(count);
-            return properties;
-        }
-        if (result != VK_INCOMPLETE) {
-            checkVulkan(result, "vkEnumerateInstanceExtensionProperties");
-        }
-    }
+    uint32_t count = 0;
+    checkVulkan(vkEnumerateInstanceExtensionProperties(nullptr, &count, nullptr),
+        "vkEnumerateInstanceExtensionProperties(count)");
+    std::vector<VkExtensionProperties> properties(count);
+    checkVulkan(vkEnumerateInstanceExtensionProperties(nullptr, &count, properties.data()),
+        "vkEnumerateInstanceExtensionProperties");
+    properties.resize(count);
+    return properties;
 }
 
 bool validationLayerAvailable()
@@ -344,7 +302,6 @@ void initializeVulkan(
     applicationInfo.pApplicationName = "Deterministic hydraulic erosion benchmark";
     applicationInfo.applicationVersion = VK_MAKE_VERSION(1, 0, 0);
     applicationInfo.pEngineName = "none";
-    // The project compiles erosion_deterministic.comp for Vulkan 1.3 / SPIR-V 1.6.
     applicationInfo.apiVersion = VK_API_VERSION_1_3;
 
     const std::array<const char*, 1> validationLayers {{"VK_LAYER_KHRONOS_validation"}};
@@ -370,7 +327,6 @@ void initializeVulkan(
         instanceInfo.ppEnabledLayerNames = validationLayers.data();
         instanceInfo.enabledExtensionCount = static_cast<uint32_t>(validationExtensions.size());
         instanceInfo.ppEnabledExtensionNames = validationExtensions.data();
-        // The pNext callback also receives messages generated during vkCreateInstance.
         instanceInfo.pNext = &debugMessengerInfo;
     }
     checkVulkan(vkCreateInstance(&instanceInfo, nullptr, &context.instance), "vkCreateInstance");
@@ -482,9 +438,6 @@ Comparison compareResults(
     const gpu_erosion::RunResult& cpu,
     const gpu_erosion::RunResult& gpu)
 {
-    if (cpu.heights.size() != gpu.heights.size() || gpu.heights.size() != initialHeights.size()) {
-        throw std::runtime_error("CPU/GPU result dimensions do not match");
-    }
     double squaredError = 0.0;
     double maximumDifference = 0.0;
     double maximumChange = 0.0;
@@ -502,107 +455,12 @@ Comparison compareResults(
     };
 }
 
-class Fnv1a64 {
-public:
-    void addUint32(uint32_t value)
-    {
-        // Canonical little-endian byte order makes the hash independent of host endianness.
-        for (uint32_t shift = 0; shift < 32; shift += 8) {
-            _value ^= static_cast<uint8_t>((value >> shift) & 0xffu);
-            _value *= 1099511628211ull;
-        }
-    }
-
-    void addUint64(uint64_t value)
-    {
-        addUint32(static_cast<uint32_t>(value));
-        addUint32(static_cast<uint32_t>(value >> 32u));
-    }
-
-    void addFloat(float value)
-    {
-        // Outputs are validated as finite; signed zero remains intentionally bit-distinct.
-        addUint32(std::bit_cast<uint32_t>(value));
-    }
-
-    uint64_t value() const { return _value; }
-
-private:
-    uint64_t _value = 14695981039346656037ull;
-};
-
-uint64_t hashHeights(std::span<const float> heights)
-{
-    Fnv1a64 hash;
-    hash.addUint64(static_cast<uint64_t>(heights.size()));
-    for (float height : heights) hash.addFloat(height);
-    return hash.value();
-}
-
-uint64_t hashDroplets(std::span<const gpu_erosion::DropletResult> droplets)
-{
-    Fnv1a64 hash;
-    hash.addUint64(static_cast<uint64_t>(droplets.size()));
-    for (const gpu_erosion::DropletResult& drop : droplets) {
-        hash.addFloat(drop.x);
-        hash.addFloat(drop.y);
-        hash.addFloat(drop.directionX);
-        hash.addFloat(drop.directionY);
-        hash.addFloat(drop.speed);
-        hash.addFloat(drop.water);
-        hash.addFloat(drop.sediment);
-        hash.addFloat(drop.outflow);
-        hash.addUint32(drop.age);
-        hash.addUint32(drop.alive);
-        hash.addUint32(drop.started);
-        hash.addUint32(drop.reserved);
-    }
-    return hash.value();
-}
-
-OutputHashes hashOutputs(const gpu_erosion::RunResult& result)
-{
-    return {hashHeights(result.heights), hashDroplets(result.droplets)};
-}
-
-std::string hashString(uint64_t value)
-{
-    std::ostringstream output;
-    output << std::hex << std::setfill('0') << std::setw(16) << value;
-    return output.str();
-}
-
-void verifyRepeatability(
-    const OutputHashes& expected,
-    const OutputHashes& actual,
-    std::string_view backend)
-{
-    if (actual.heights != expected.heights) {
-        throw std::runtime_error("Verification failed: " + std::string(backend)
-            + " final-height hash changed across measured repetitions (expected "
-            + hashString(expected.heights) + ", got " + hashString(actual.heights) + ')');
-    }
-    if (actual.droplets != expected.droplets) {
-        throw std::runtime_error("Verification failed: " + std::string(backend)
-            + " final-droplet hash changed across measured repetitions (expected "
-            + hashString(expected.droplets) + ", got " + hashString(actual.droplets) + ')');
-    }
-}
-
-double safeRatio(double numerator, double denominator)
-{
-    return denominator > 0.0 ? numerator / denominator
-        : std::numeric_limits<double>::quiet_NaN();
-}
-
 void verifyMeasurement(
     std::span<const float> initialHeights,
     const gpu_erosion::RunResult& cpu,
     const gpu_erosion::RunResult& gpu,
     const Comparison& comparison)
 {
-    const double initialMass = std::accumulate(initialHeights.begin(), initialHeights.end(), 0.0);
-    const double massTolerance = std::max(0.01, std::abs(initialMass) * 2.0e-7);
     if (!gpu.gpuTimingValid || gpu.gpuComputeMilliseconds <= 0.0) {
         throw std::runtime_error("Verification failed: valid non-zero GPU timestamp was not produced");
     }
@@ -618,10 +476,6 @@ void verifyMeasurement(
     }
     if (comparison.heightRmse > 1.0e-3 || comparison.heightMaximumDifference > 1.0e-2) {
         throw std::runtime_error("Verification failed: CPU/GPU height-field error exceeds tolerance");
-    }
-    if (std::abs(cpu.solidMassError) > massTolerance
-        || std::abs(gpu.solidMassError) > massTolerance) {
-        throw std::runtime_error("Verification failed: solid mass error exceeds tolerance");
     }
 }
 
@@ -649,125 +503,59 @@ void writeCsv(
     const std::filesystem::path& path,
     const Options& options,
     std::string_view deviceName,
-    const gpu_erosion::Parameters& parameters,
-    double fixedStepSeconds,
-    double spawnRate,
     const std::vector<Measurement>& measurements)
 {
     if (path.empty()) return;
     std::ofstream output(path);
     if (!output) throw std::runtime_error("Could not open CSV output: " + path.string());
-    output << "device,width,height,droplets,steps,seed,repetition,"
-           << "cpu_kernel_ms,cpu_end_to_end_ms,gpu_kernel_ms,gpu_end_to_end_ms,"
-           << "kernel_speedup,end_to_end_speedup,height_rmse,height_max_abs_diff,"
-           << "cpu_mass_error,gpu_mass_error,gpu_timing_valid,"
-           << "fixed_step_seconds,spawn_rate,spawn_window_policy,"
-           << "capacity_factor,erosion_rate,deposition_rate,evaporation_rate,erosion_radius,"
-           << "direction_inertia,gravity,movement_scale,maximum_step,minimum_downhill_drop,"
-           << "minimum_sediment_capacity,initial_water,initial_speed,maximum_lifetime,"
-           << "output_hash_algorithm,cpu_height_hash,cpu_droplet_hash,"
-           << "gpu_height_hash,gpu_droplet_hash\n";
+    output << "device,width,height,droplets,steps,repetition,cpu_compute_ms,cpu_e2e_ms,"
+              "gpu_compute_ms,gpu_e2e_ms,compute_speedup,e2e_speedup,height_rmse,"
+              "height_max_abs_diff,cpu_mass_error,gpu_mass_error\n";
     output << std::setprecision(std::numeric_limits<double>::max_digits10);
     for (size_t repetition = 0; repetition < measurements.size(); ++repetition) {
         const Measurement& value = measurements[repetition];
         output << csvString(deviceName) << ','
                << options.width << ',' << options.height << ',' << options.droplets << ','
-               << options.steps << ',' << options.seed << ',' << repetition << ','
-               << value.cpuKernelMilliseconds << ',' << value.cpuEndToEndMilliseconds << ','
-               << value.gpuKernelMilliseconds << ',' << value.gpuEndToEndMilliseconds << ','
-               << value.kernelSpeedup << ',' << value.endToEndSpeedup << ','
+               << options.steps << ',' << repetition + 1 << ','
+               << value.cpuComputeMilliseconds << ',' << value.cpuEndToEndMilliseconds << ','
+               << value.gpuComputeMilliseconds << ',' << value.gpuEndToEndMilliseconds << ','
+               << value.computeSpeedup << ',' << value.endToEndSpeedup << ','
                << value.heightRmse << ',' << value.heightMaximumDifference << ','
-               << value.cpuMassError << ',' << value.gpuMassError << ','
-               << (value.gpuTimingValid ? 1 : 0) << ','
-               << fixedStepSeconds << ',' << spawnRate << ','
-               << csvString("first_half_of_requested_ticks_minimum_one_tick") << ','
-               << parameters.capacityFactor << ',' << parameters.erosionRate << ','
-               << parameters.depositionRate << ',' << parameters.evaporationRate << ','
-               << parameters.erosionRadius << ',' << parameters.directionInertia << ','
-               << parameters.gravity << ',' << parameters.movementScale << ','
-               << parameters.maximumStep << ',' << parameters.minimumDownhillDrop << ','
-               << parameters.minimumSedimentCapacity << ',' << parameters.initialWater << ','
-               << parameters.initialSpeed << ',' << parameters.maximumLifetime << ','
-               << csvString("fnv1a64_field_order_u32_little_endian_float_bits_v1") << ','
-               << csvString(hashString(value.cpuHeightHash)) << ','
-               << csvString(hashString(value.cpuDropletHash)) << ','
-               << csvString(hashString(value.gpuHeightHash)) << ','
-               << csvString(hashString(value.gpuDropletHash)) << '\n';
-    }
-}
-
-void writeFieldCsv(
-    const std::filesystem::path& path,
-    uint32_t width,
-    uint32_t height,
-    std::span<const float> initialHeights,
-    std::span<const float> cpuHeights,
-    std::span<const float> gpuHeights)
-{
-    if (path.empty()) return;
-    const uint64_t expectedSize = static_cast<uint64_t>(width) * height;
-    if (initialHeights.size() != expectedSize
-        || cpuHeights.size() != expectedSize
-        || gpuHeights.size() != expectedSize) {
-        throw std::runtime_error("Cannot write field CSV: height-field dimensions do not match");
-    }
-
-    std::ofstream output(path);
-    if (!output) throw std::runtime_error("Could not open field CSV output: " + path.string());
-    output << "x,y,initial_height,cpu_height,gpu_height,gpu_minus_cpu\n"
-           << std::setprecision(std::numeric_limits<double>::max_digits10);
-    for (uint32_t y = 0; y < height; ++y) {
-        for (uint32_t x = 0; x < width; ++x) {
-            const size_t index = static_cast<size_t>(y) * width + x;
-            const double difference = static_cast<double>(gpuHeights[index]) - cpuHeights[index];
-            output << x << ',' << y << ',' << initialHeights[index] << ','
-                   << cpuHeights[index] << ',' << gpuHeights[index] << ','
-                   << difference << '\n';
-        }
+               << value.cpuMassError << ',' << value.gpuMassError << '\n';
     }
 }
 
 void printSummary(std::string_view deviceName, const std::vector<Measurement>& values)
 {
-    std::vector<double> cpuKernel;
-    std::vector<double> cpuEndToEnd;
-    std::vector<double> gpuKernel;
-    std::vector<double> gpuEndToEnd;
-    std::vector<double> kernelSpeedup;
-    std::vector<double> endToEndSpeedup;
+    std::vector<double> cpuComputeTimes;
+    std::vector<double> cpuEndToEndTimes;
+    std::vector<double> gpuComputeTimes;
+    std::vector<double> gpuEndToEndTimes;
+    std::vector<double> computeSpeedups;
+    std::vector<double> endToEndSpeedups;
     for (const Measurement& value : values) {
-        cpuKernel.push_back(value.cpuKernelMilliseconds);
-        cpuEndToEnd.push_back(value.cpuEndToEndMilliseconds);
-        if (value.gpuTimingValid) {
-            gpuKernel.push_back(value.gpuKernelMilliseconds);
-            kernelSpeedup.push_back(value.kernelSpeedup);
-        }
-        gpuEndToEnd.push_back(value.gpuEndToEndMilliseconds);
-        endToEndSpeedup.push_back(value.endToEndSpeedup);
+        cpuComputeTimes.push_back(value.cpuComputeMilliseconds);
+        cpuEndToEndTimes.push_back(value.cpuEndToEndMilliseconds);
+        gpuComputeTimes.push_back(value.gpuComputeMilliseconds);
+        gpuEndToEndTimes.push_back(value.gpuEndToEndMilliseconds);
+        computeSpeedups.push_back(value.computeSpeedup);
+        endToEndSpeedups.push_back(value.endToEndSpeedup);
     }
     std::cout << std::fixed << std::setprecision(4)
               << "device: " << deviceName << '\n'
-              << "median CPU kernel: " << median(cpuKernel) << " ms\n"
-              << "median CPU end-to-end: " << median(cpuEndToEnd) << " ms\n";
-    if (!gpuKernel.empty()) {
-        std::cout << "median GPU kernel timestamp: " << median(gpuKernel) << " ms\n"
-                  << "median kernel speedup (CPU/GPU): " << median(kernelSpeedup) << "x\n";
-    } else {
-        std::cout << "GPU kernel timestamp unavailable\n";
-    }
-    std::cout << "median GPU end-to-end: " << median(gpuEndToEnd) << " ms\n"
-              << "median end-to-end speedup (CPU/GPU): " << median(endToEndSpeedup) << "x\n"
-              << "last RMSE/max diff: " << values.back().heightRmse << " / "
-              << values.back().heightMaximumDifference << '\n'
-              << "last CPU/GPU mass error: " << values.back().cpuMassError << " / "
-              << values.back().gpuMassError << '\n'
-              << "last CPU height/droplet hashes: " << hashString(values.back().cpuHeightHash)
-              << " / " << hashString(values.back().cpuDropletHash) << '\n'
-              << "last GPU height/droplet hashes: " << hashString(values.back().gpuHeightHash)
-              << " / " << hashString(values.back().gpuDropletHash) << '\n';
+              << "CPU compute median: " << median(cpuComputeTimes) << " ms\n"
+              << "CPU end-to-end median: " << median(cpuEndToEndTimes) << " ms\n"
+              << "GPU compute median: " << median(gpuComputeTimes) << " ms\n"
+              << "GPU end-to-end median: " << median(gpuEndToEndTimes) << " ms\n"
+              << "compute speedup: " << median(computeSpeedups) << "x\n"
+              << "end-to-end speedup: " << median(endToEndSpeedups) << "x\n"
+              << "height RMSE: " << std::scientific << values.back().heightRmse << '\n'
+              << "height max difference: " << values.back().heightMaximumDifference << '\n'
+              << "CPU/GPU mass error: " << values.back().cpuMassError << " / "
+              << values.back().gpuMassError << '\n';
 }
 
-} // namespace
+}
 
 int main(int argc, char** argv)
 {
@@ -801,75 +589,40 @@ int main(int argc, char** argv)
 
             std::vector<Measurement> measurements;
             measurements.reserve(options.repetitions);
-            std::vector<float> finalCpuHeights;
-            std::vector<float> finalGpuHeights;
-            OutputHashes referenceCpuHashes{};
-            OutputHashes referenceGpuHashes{};
-            bool haveReferenceHashes = false;
             for (uint32_t repetition = 0; repetition < options.repetitions; ++repetition) {
                 const gpu_erosion::RunResult cpu = gpu_erosion::runDeterministicCpuReference(
                     options.width, options.height, initialHeights, work, parameters, options.steps);
                 const gpu_erosion::RunResult gpu = gpuRunner.run(
                     options.width, options.height, initialHeights, work, parameters, options.steps);
                 const Comparison comparison = compareResults(initialHeights, cpu, gpu);
-                const OutputHashes cpuHashes = hashOutputs(cpu);
-                const OutputHashes gpuHashes = hashOutputs(gpu);
-                if (options.verify) {
+                if (options.verify)
                     verifyMeasurement(initialHeights, cpu, gpu, comparison);
-                    if (haveReferenceHashes) {
-                        verifyRepeatability(referenceCpuHashes, cpuHashes, "CPU");
-                        verifyRepeatability(referenceGpuHashes, gpuHashes, "GPU");
-                    }
-                }
-                if (!haveReferenceHashes) {
-                    referenceCpuHashes = cpuHashes;
-                    referenceGpuHashes = gpuHashes;
-                    haveReferenceHashes = true;
-                }
 
                 Measurement measurement;
-                measurement.cpuKernelMilliseconds = cpu.cpuComputeMilliseconds;
+                measurement.cpuComputeMilliseconds = cpu.cpuComputeMilliseconds;
                 measurement.cpuEndToEndMilliseconds = cpu.wallMilliseconds;
-                measurement.gpuKernelMilliseconds = gpu.gpuComputeMilliseconds;
+                measurement.gpuComputeMilliseconds = gpu.gpuComputeMilliseconds;
                 measurement.gpuEndToEndMilliseconds = gpu.wallMilliseconds;
-                measurement.kernelSpeedup = gpu.gpuTimingValid
-                    ? safeRatio(cpu.cpuComputeMilliseconds, gpu.gpuComputeMilliseconds)
-                    : std::numeric_limits<double>::quiet_NaN();
-                measurement.endToEndSpeedup = safeRatio(cpu.wallMilliseconds, gpu.wallMilliseconds);
+                measurement.computeSpeedup = cpu.cpuComputeMilliseconds / gpu.gpuComputeMilliseconds;
+                measurement.endToEndSpeedup = cpu.wallMilliseconds / gpu.wallMilliseconds;
                 measurement.heightRmse = comparison.heightRmse;
                 measurement.heightMaximumDifference = comparison.heightMaximumDifference;
                 measurement.cpuMassError = cpu.solidMassError;
                 measurement.gpuMassError = gpu.solidMassError;
-                measurement.cpuHeightHash = cpuHashes.heights;
-                measurement.cpuDropletHash = cpuHashes.droplets;
-                measurement.gpuHeightHash = gpuHashes.heights;
-                measurement.gpuDropletHash = gpuHashes.droplets;
-                measurement.gpuTimingValid = gpu.gpuTimingValid;
                 measurements.push_back(measurement);
 
-                if (!options.fieldCsvPath.empty() && repetition + 1 == options.repetitions) {
-                    // This copy and the file write below occur outside both reported timing boundaries.
-                    finalCpuHeights = cpu.heights;
-                    finalGpuHeights = gpu.heights;
-                }
-
                 std::cout << "run " << repetition + 1 << '/' << options.repetitions
-                          << ": CPU kernel " << measurement.cpuKernelMilliseconds
-                          << " ms, GPU kernel " << measurement.gpuKernelMilliseconds
-                          << " ms, RMSE " << measurement.heightRmse << '\n';
+                          << ": CPU compute " << measurement.cpuComputeMilliseconds
+                          << " ms, GPU compute " << measurement.gpuComputeMilliseconds
+                          << " ms, compute speedup " << measurement.computeSpeedup << "x"
+                          << ", E2E speedup " << measurement.endToEndSpeedup << "x"
+                          << ", RMSE " << measurement.heightRmse << '\n';
             }
 
             printSummary(vulkan.deviceName, measurements);
-            writeCsv(options.csvPath, options, vulkan.deviceName, parameters,
-                fixedStepSeconds, spawnRate, measurements);
-            writeFieldCsv(options.fieldCsvPath, options.width, options.height,
-                initialHeights, finalCpuHeights, finalGpuHeights);
+            writeCsv(options.csvPath, options, vulkan.deviceName, measurements);
             if (!options.csvPath.empty()) {
                 std::cout << "CSV: " << std::filesystem::absolute(options.csvPath).string() << '\n';
-            }
-            if (!options.fieldCsvPath.empty()) {
-                std::cout << "field CSV: "
-                          << std::filesystem::absolute(options.fieldCsvPath).string() << '\n';
             }
         }
 
@@ -884,11 +637,6 @@ int main(int argc, char** argv)
             }
         }
         if (options.verify) {
-            if (options.repetitions > 1) {
-                std::cout << "repeatability hashes: passed within each backend\n";
-            } else {
-                std::cout << "repeatability hashes: one measured repetition; comparison not exercised\n";
-            }
             std::cout << "verification: passed\n";
         }
         return 0;

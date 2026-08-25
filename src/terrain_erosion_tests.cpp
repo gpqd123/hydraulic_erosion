@@ -180,8 +180,8 @@ static void testPgmLoading()
         "high-range P2 sample 3 was decoded incorrectly");
 
     std::string binary8 = "P5\r\n2 2\r\n255\r\n";
-    // The first sample is itself a whitespace byte. A binary parser must not
-    // consume it while handling the CRLF after the PGM header.
+
+
     for (const unsigned int sample : {10u, 0u, 128u, 255u})
         binary8.push_back(static_cast<char>(sample));
     const TemporaryPgm raw8(binary8);

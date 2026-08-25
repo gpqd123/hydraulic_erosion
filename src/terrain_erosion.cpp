@@ -61,9 +61,7 @@ void consumePgmRasterSeparator(std::istream& input)
         || !std::isspace(static_cast<unsigned char>(separator)))
         throw std::runtime_error("Missing whitespace before PGM pixel data");
 
-    // Treat a Windows CRLF line ending as the single header separator. Do not
-    // skip arbitrary whitespace here: a valid first binary pixel may itself
-    // have a whitespace byte value.
+
     if (separator == '\r' && input.peek() == '\n') input.get();
 }
 
@@ -231,8 +229,7 @@ void RealtimeErosionSimulator::setSpawnRate(float dropletsPerSecond)
 void RealtimeErosionSimulator::setMaxDroplets(uint32_t maxDroplets)
 {
     _maxDroplets = std::clamp(maxDroplets, 1u, _capacity);
-    // A lower cap controls future spawns. Existing droplets must finish so
-    // their carried sediment is deposited or counted as outflow.
+
 }
 
 void RealtimeErosionSimulator::setErosionParameters(ErosionParameters parameters)

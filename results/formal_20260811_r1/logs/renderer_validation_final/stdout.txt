@@ -1,1 +1,0 @@
-Realtime terrain ready: no precomputed erosion; droplets will spawn at 20 per second

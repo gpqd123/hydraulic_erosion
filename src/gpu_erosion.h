@@ -10,11 +10,7 @@
 
 namespace gpu_erosion {
 
-// This backend deliberately uses a globally ordered update: every fixed tick is
-// one compute invocation and droplets are advanced in ascending work-item order.
-// It is a deterministic, race-free GPU reference path.  A future parallel path
-// should be checked against this semantic baseline rather than changing the
-// in-place update order silently.
+
 struct Parameters {
     float capacityFactor = 6.0f;
     float erosionRate = 0.55f;
@@ -33,8 +29,7 @@ struct Parameters {
     uint32_t maximumLifetime = 480;
 };
 
-// Spawn positions and spawn ticks are generated before either implementation
-// runs, so CPU/GPU comparisons consume exactly the same workload.
+
 struct alignas(8) DropletWork {
     float x{};
     float y{};
@@ -84,9 +79,7 @@ std::vector<DropletWork> makeUniformDropletWork(
     double fixedStepSeconds,
     uint32_t seed);
 
-// Implements the same tick ordering and equations as the compute shader.  It is
-// independent of RealtimeErosionSimulator because that class cannot accept a
-// pre-generated spawn stream.
+
 RunResult runDeterministicCpuReference(
     uint32_t width,
     uint32_t height,
@@ -98,8 +91,6 @@ RunResult runDeterministicCpuReference(
 class DeterministicGpuErosionRunner {
 public:
     struct Context {
-        // Handles are borrowed. The runner must be destroyed before VkDevice,
-        // and the caller must externally synchronize other uses of computeQueue.
         VkPhysicalDevice physicalDevice{VK_NULL_HANDLE};
         VkDevice device{VK_NULL_HANDLE};
         VkQueue computeQueue{VK_NULL_HANDLE};
@@ -116,10 +107,6 @@ public:
     DeterministicGpuErosionRunner(DeterministicGpuErosionRunner&&) noexcept;
     DeterministicGpuErosionRunner& operator=(DeterministicGpuErosionRunner&&) noexcept;
 
-    // Synchronous by design: uploads, compute dispatches, timestamp collection,
-    // and readback have completed when this function returns. GPU timing covers
-    // only the ordered compute ticks and their inter-tick barriers; wall timing
-    // additionally includes allocation, transfer, submission, and readback.
     RunResult run(
         uint32_t width,
         uint32_t height,
@@ -138,4 +125,4 @@ private:
 static_assert(sizeof(DropletWork) == 16);
 static_assert(sizeof(DropletResult) == 48);
 
-} // namespace gpu_erosion
+} 

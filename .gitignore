@@ -26,6 +26,7 @@ Testing/
 *.lib
 *.exe
 *.dll
+*.spv
 *.user
 *.suo
 *.tlog
@@ -34,10 +35,10 @@ Testing/
 /.vscode/
 /.idea/
 
-# Local tool state and environment files. Keep repository metadata files such as
-# .gitignore and .gitattributes visible to version control.
+# Local environment and assistant state
 /.agents/
 /.codex/
+/.codex_resume_review/
 /tmp/
 .env
 .env.*
@@ -51,3 +52,23 @@ Desktop.ini
 
 # Local assets
 /assets/brickadia/
+
+# Python caches and local tooling state
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Non-core reports, working files, and generated artifacts
+/dissertation/
+/docs/
+/output/
+/outputs/
+/results/
+/resume_work/
+/tools/
+*.csv
+*.docx
+*.pdf
+*.pptx

@@ -8,6 +8,13 @@ target_compile_definitions(
 )
 
 add_executable(
+  erosion_cpu_scalability_benchmark
+  "${PROJECT_SOURCE_DIR}/src/terrain_erosion_benchmark.cpp"
+)
+target_compile_features(erosion_cpu_scalability_benchmark PRIVATE cxx_std_20)
+target_link_libraries(erosion_cpu_scalability_benchmark PRIVATE hydraulic_erosion::core)
+
+add_executable(
   erosion_gpu_benchmark
   "${PROJECT_SOURCE_DIR}/src/gpu_erosion_benchmark.cpp"
 )
@@ -24,8 +31,7 @@ set_property(
   PROPERTY VS_DEBUGGER_WORKING_DIRECTORY "$<TARGET_FILE_DIR:erosion_gpu_benchmark>"
 )
 
-# Make the manual CLI usable from its executable directory while CTest passes
-# an absolute --shader path below and therefore does not depend on cwd.
+
 add_custom_command(TARGET erosion_gpu_benchmark POST_BUILD
   COMMAND "${CMAKE_COMMAND}" -E make_directory
     "$<TARGET_FILE_DIR:erosion_gpu_benchmark>/shaders"
@@ -48,6 +54,19 @@ if(BUILD_TESTING)
       --output "${CMAKE_CURRENT_BINARY_DIR}/cpu_benchmark_smoke.csv"
   )
   set_tests_properties(erosion_cpu_benchmark_smoke PROPERTIES
+    LABELS "benchmark;cpu;smoke"
+    TIMEOUT 30
+  )
+
+  add_test(
+    NAME erosion_cpu_scalability_benchmark_smoke
+    COMMAND erosion_cpu_scalability_benchmark
+      --frames 2
+      --warmup 1
+      --repetitions 1
+      --csv "${CMAKE_CURRENT_BINARY_DIR}/cpu_scalability_benchmark_smoke.csv"
+  )
+  set_tests_properties(erosion_cpu_scalability_benchmark_smoke PROPERTIES
     LABELS "benchmark;cpu;smoke"
     TIMEOUT 30
   )
@@ -95,7 +114,7 @@ if(BUILD_TESTING)
 endif()
 
 install(
-  TARGETS erosion_cpu_benchmark erosion_gpu_benchmark
+  TARGETS erosion_cpu_benchmark erosion_cpu_scalability_benchmark erosion_gpu_benchmark
   RUNTIME DESTINATION "bin/$<CONFIG>"
   COMPONENT Runtime
 )

@@ -79,21 +79,21 @@ std::vector<uint32_t> readSpirv(const std::filesystem::path& path)
 {
     std::ifstream input(path, std::ios::binary | std::ios::ate);
     if (!input) {
-        throw std::runtime_error("Could not open compute shader: " + path.string());
+        throw std::runtime_error("Could not open shader: " + path.string());
     }
+
     const std::streamsize byteCount = input.tellg();
-    if (byteCount <= 0 || byteCount % 4 != 0) {
-        throw std::runtime_error("Compute shader is not valid SPIR-V: " + path.string());
+    if (byteCount < 4 || byteCount % 4 != 0) {
+        throw std::runtime_error("Invalid SPIR-V file: " + path.string());
     }
+
+    std::vector<uint32_t> code(static_cast<size_t>(byteCount) / sizeof(uint32_t));
     input.seekg(0, std::ios::beg);
-    std::vector<uint32_t> words(static_cast<size_t>(byteCount) / sizeof(uint32_t));
-    if (!input.read(reinterpret_cast<char*>(words.data()), byteCount)) {
-        throw std::runtime_error("Could not read compute shader: " + path.string());
+    if (!input.read(reinterpret_cast<char*>(code.data()), byteCount)) {
+        throw std::runtime_error("Could not read shader: " + path.string());
     }
-    if (words.empty() || words.front() != 0x07230203u) {
-        throw std::runtime_error("Compute shader has an invalid SPIR-V header: " + path.string());
-    }
-    return words;
+
+    return code;
 }
 
 bool finite(float value)
@@ -617,7 +617,7 @@ PushConstants makePushConstants(
     return constants;
 }
 
-} // namespace
+} 
 
 std::vector<DropletWork> makeUniformDropletWork(
     uint32_t width,
@@ -638,8 +638,7 @@ std::vector<DropletWork> makeUniformDropletWork(
     std::vector<DropletWork> result(count);
     std::mt19937 random(seed);
     const auto unitFloat = [&]() {
-        // Fixed 24-bit conversion avoids implementation-defined
-        // std::uniform_real_distribution mappings across standard libraries.
+
         return static_cast<float>(random() >> 8u) * (1.0f / 16777216.0f);
     };
     const float minimum = 1.0f;
@@ -786,9 +785,9 @@ struct DeterministicGpuErosionRunner::Impl {
 
     void createPipeline(const std::filesystem::path& shaderPath)
     {
+
         VkPushConstantRange pushRange{};
         pushRange.stageFlags = VK_SHADER_STAGE_COMPUTE_BIT;
-        pushRange.offset = 0;
         pushRange.size = sizeof(PushConstants);
 
         VkPipelineLayoutCreateInfo layoutInfo{VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};
@@ -800,31 +799,31 @@ struct DeterministicGpuErosionRunner::Impl {
             context.device, &layoutInfo, nullptr, &pipelineLayout),
             "vkCreatePipelineLayout");
 
-        const std::vector<uint32_t> spirv = readSpirv(shaderPath);
+
+        const auto code = readSpirv(shaderPath);
         VkShaderModuleCreateInfo shaderInfo{VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO};
-        shaderInfo.codeSize = spirv.size() * sizeof(uint32_t);
-        shaderInfo.pCode = spirv.data();
+        shaderInfo.codeSize = code.size() * sizeof(uint32_t);
+        shaderInfo.pCode = code.data();
+
         VkShaderModule shaderModule = VK_NULL_HANDLE;
         checkVulkan(vkCreateShaderModule(
             context.device, &shaderInfo, nullptr, &shaderModule),
             "vkCreateShaderModule");
-        try {
-            VkPipelineShaderStageCreateInfo stageInfo{VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO};
-            stageInfo.stage = VK_SHADER_STAGE_COMPUTE_BIT;
-            stageInfo.module = shaderModule;
-            stageInfo.pName = "main";
 
-            VkComputePipelineCreateInfo pipelineInfo{VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO};
-            pipelineInfo.stage = stageInfo;
-            pipelineInfo.layout = pipelineLayout;
-            checkVulkan(vkCreateComputePipelines(
-                context.device, VK_NULL_HANDLE, 1, &pipelineInfo, nullptr, &pipeline),
-                "vkCreateComputePipelines");
-        } catch (...) {
-            vkDestroyShaderModule(context.device, shaderModule, nullptr);
-            throw;
-        }
+
+        VkPipelineShaderStageCreateInfo stageInfo{VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO};
+        stageInfo.stage = VK_SHADER_STAGE_COMPUTE_BIT;
+        stageInfo.module = shaderModule;
+        stageInfo.pName = "main";
+
+        VkComputePipelineCreateInfo pipelineInfo{VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO};
+        pipelineInfo.stage = stageInfo;
+        pipelineInfo.layout = pipelineLayout;
+
+        const VkResult result = vkCreateComputePipelines(
+            context.device, VK_NULL_HANDLE, 1, &pipelineInfo, nullptr, &pipeline);
         vkDestroyShaderModule(context.device, shaderModule, nullptr);
+        checkVulkan(result, "vkCreateComputePipelines");
     }
 
     void createCommands()
@@ -1201,4 +1200,4 @@ RunResult DeterministicGpuErosionRunner::run(
     return result;
 }
 
-} // namespace gpu_erosion
+} 

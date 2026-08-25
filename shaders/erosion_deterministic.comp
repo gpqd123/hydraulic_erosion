@@ -1,8 +1,6 @@
 #version 460
 
-// Correctness-first GPU reference implementation.  There is intentionally one
-// invocation per fixed tick.  It advances droplets in stable work-item order,
-// matching runDeterministicCpuReference and eliminating height-map scatter races.
+
 layout(local_size_x = 1, local_size_y = 1, local_size_z = 1) in;
 
 struct DropletWork {
@@ -123,7 +121,7 @@ float erodeAt(vec2 position, float amount)
     int baseY = int(position.y);
     float totalWeight = 0.0;
 
-    // The public API restricts the radius to <= 4 cells, matching these bounds.
+
     for (int offsetY = -4; offsetY <= 4; ++offsetY) {
         for (int offsetX = -4; offsetX <= 4; ++offsetX) {
             int pixelX = baseX + offsetX;
